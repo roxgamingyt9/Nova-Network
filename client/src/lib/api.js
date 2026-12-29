@@ -1,8 +1,10 @@
 async function request(url, options = {}) {
+  const token = localStorage.getItem('nova_auth_token');
   const res = await fetch(url, {
     credentials: 'include',
     headers: {
       'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...(options.headers || {})
     },
     ...options

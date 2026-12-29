@@ -38,7 +38,13 @@ function getBanStatus(user) {
 }
 
 function getUserFromRequest(req) {
-  const token = req.cookies?.nova_token;
+  let token = req.cookies?.nova_token;
+  if (!token && req.headers?.authorization) {
+    const authHeader = String(req.headers.authorization);
+    if (authHeader.startsWith('Bearer ')) {
+      token = authHeader.slice(7).trim();
+    }
+  }
   if (!token) return null;
   try {
     const decoded = jwt.verify(token, JWT_SECRET);

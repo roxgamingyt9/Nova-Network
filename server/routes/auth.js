@@ -226,7 +226,7 @@ router.get('/discord/callback', async (req, res) => {
     const token = signToken(updatedUser);
     res.cookie('nova_token', token, getCookieOptions(req));
     const baseFrontend = frontendUrl.endsWith('/') ? frontendUrl.slice(0, -1) : frontendUrl;
-    res.redirect(`${baseFrontend}/dashboard`);
+    res.redirect(`${baseFrontend}/dashboard#auth_token=${encodeURIComponent(token)}`);
   } catch (err) {
     console.error('Discord OAuth error:', err);
     res.redirect(`${frontendUrl}?auth_error=oauth_exception`);
@@ -308,6 +308,7 @@ router.post('/demo', (req, res) => {
 
   res.json({
     user: sanitizeUser(user),
+    token,
     unreadNotifications: unreadRow ? unreadRow.count : 0
   });
 });

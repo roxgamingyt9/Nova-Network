@@ -41,6 +41,17 @@ export function AuthProvider({ children }) {
   }, []);
 
   useEffect(() => {
+    const hash = window.location.hash || '';
+    if (hash.includes('auth_token=')) {
+      const hashParams = new URLSearchParams(hash.replace(/^#/, ''));
+      const hashToken = hashParams.get('auth_token');
+      if (hashToken) {
+        localStorage.setItem('nova_auth_token', hashToken);
+        sessionStorage.setItem('nova_human_verified', '1');
+      }
+      window.history.replaceState({}, '', `${window.location.pathname}${window.location.search}`);
+    }
+
     const params = new URLSearchParams(window.location.search);
     const authErr = params.get('auth_error');
     if (authErr) {
@@ -54,6 +65,9 @@ export function AuthProvider({ children }) {
 
   const demoLogin = async (role = 'user', accessKey = '') => {
     const data = await api.demoLogin(role, accessKey);
+    if (data.token) {
+      localStorage.setItem('nova_auth_token', data.token);
+    }
     if (data.banned && data.ban) {
       setUser(null);
       setBanInfo(data.ban);
@@ -69,6 +83,7 @@ export function AuthProvider({ children }) {
 
   const logout = async () => {
     await api.logout();
+    localStorage.removeItem('nova_auth_token');
     setUser(null);
     setBanInfo(null);
     setUnreadNotifications(0);
