@@ -85,9 +85,14 @@ router.get('/discord', (req, res) => {
     });
   }
 
+  const clientId = String(process.env.DISCORD_CLIENT_ID || '').trim();
+  const redirectUri = String(
+    process.env.DISCORD_REDIRECT_URI || 'http://localhost:3000/api/auth/discord/callback'
+  ).trim();
+
   const params = new URLSearchParams({
-    client_id: process.env.DISCORD_CLIENT_ID,
-    redirect_uri: process.env.DISCORD_REDIRECT_URI || 'http://localhost:3000/api/auth/discord/callback',
+    client_id: clientId,
+    redirect_uri: redirectUri,
     response_type: 'code',
     scope: 'identify guilds'
   });
@@ -97,20 +102,25 @@ router.get('/discord', (req, res) => {
 
 router.get('/discord/callback', async (req, res) => {
   const { code } = req.query;
-  const frontendUrl = process.env.FRONTEND_URL || '/';
+  const frontendUrl = String(process.env.FRONTEND_URL || '/').trim();
 
   if (!code || !isDiscordConfigured()) {
     return res.redirect(`${frontendUrl}?auth_error=missing_code`);
   }
 
   try {
-    const redirectUri = process.env.DISCORD_REDIRECT_URI || 'http://localhost:3000/api/auth/discord/callback';
+    const clientId = String(process.env.DISCORD_CLIENT_ID || '').trim();
+    const clientSecret = String(process.env.DISCORD_CLIENT_SECRET || '').trim();
+    const redirectUri = String(
+      process.env.DISCORD_REDIRECT_URI || 'http://localhost:3000/api/auth/discord/callback'
+    ).trim();
+
     const tokenRes = await fetch('https://discord.com/api/oauth2/token', {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({
-        client_id: process.env.DISCORD_CLIENT_ID,
-        client_secret: process.env.DISCORD_CLIENT_SECRET,
+        client_id: clientId,
+        client_secret: clientSecret,
         grant_type: 'authorization_code',
         code: String(code),
         redirect_uri: redirectUri
@@ -118,7 +128,16 @@ router.get('/discord/callback', async (req, res) => {
     });
 
     if (!tokenRes.ok) {
-      return res.redirect(`${frontendUrl}?auth_error=token_exchange_failed`);
+      const errText = await tokenRes.text().catch(() => '');
+      console.error('Discord token exchange failed:', tokenRes.status, errText);
+      let errCode = `token_exchange_failed_${tokenRes.status}`;
+      try {
+        const parsed = JSON.parse(errText);
+        if (parsed.error) errCode = `${parsed.error}${parsed.error_description ? `: ${parsed.error_description}` : ''}`;
+      } catch {
+        // keep default
+      }
+      return res.redirect(`${frontendUrl}?auth_error=${encodeURIComponent(errCode)}`);
     }
 
     const tokenData = await tokenRes.json();
