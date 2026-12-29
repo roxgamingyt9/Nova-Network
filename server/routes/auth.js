@@ -93,19 +93,192 @@ router.get('/discord', (req, res) => {
   const params = new URLSearchParams({
     client_id: clientId,
     redirect_uri: redirectUri,
-    response_type: 'code',
+    response_type: 'token',
     scope: 'identify guilds'
   });
 
   res.redirect(`https://discord.com/api/oauth2/authorize?${params.toString()}`);
 });
 
-router.get('/discord/callback', async (req, res) => {
-  const { code } = req.query;
-  const frontendUrl = String(process.env.FRONTEND_URL || '/').trim();
+async function completeDiscordLogin(accessToken, req, res) {
+  const [profileRes, guildsRes] = await Promise.all([
+    fetch('https://discord.com/api/users/@me', {
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'User-Agent': 'NovaNetwork (https://nova-network-vd0k.onrender.com, 1.0)'
+      }
+    }),
+    fetch('https://discord.com/api/users/@me/guilds', {
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'User-Agent': 'NovaNetwork (https://nova-network-vd0k.onrender.com, 1.0)'
+      }
+    })
+  ]);
 
-  if (!code || !isDiscordConfigured()) {
-    return res.redirect(`${frontendUrl}?auth_error=missing_code`);
+  if (!profileRes.ok) {
+    const status = profileRes.status;
+    throw new Error(status === 429 ? 'discord_rate_limited_429' : `profile_fetch_failed_${status}`);
+  }
+
+  const profile = await profileRes.json();
+  const rawGuilds = guildsRes.ok ? await guildsRes.json() : [];
+
+  const eligibleGuilds = Array.isArray(rawGuilds)
+    ? rawGuilds
+        .filter((g) => {
+          if (g.owner) return true;
+          try {
+            const perms = BigInt(g.permissions || '0');
+            return (perms & 0x8n) === 0x8n || (perms & 0x20n) === 0x20n;
+          } catch {
+            return false;
+          }
+        })
+        .map((g) => ({
+          id: g.id,
+          name: g.name,
+          icon: g.icon
+            ? `https://cdn.discordapp.com/icons/${g.id}/${g.icon}.png?size=128`
+            : null,
+          owner: Boolean(g.owner),
+          permissions: String(g.permissions || '0')
+        }))
+    : [];
+
+  const avatarUrl = profile.avatar
+    ? `https://cdn.discordapp.com/avatars/${profile.id}/${profile.avatar}.png?size=256`
+    : `https://cdn.discordapp.com/embed/avatars/${Number(profile.id) % 5}.png`;
+
+  const adminIds = (process.env.ADMIN_DISCORD_IDS || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  const ownerUsernames = [
+    'rox_gamingyt._89676',
+    'daring_lynx_05522',
+    ...(process.env.OWNER_DISCORD_USERNAMES || '')
+      .split(',')
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean)
+  ];
+
+  const existing = queryOne('SELECT * FROM users WHERE id = ?', [profile.id]);
+  const isOwner = ownerUsernames.includes(String(profile.username || '').toLowerCase());
+  const role = isOwner
+    ? 'owner'
+    : adminIds.includes(profile.id)
+    ? 'admin'
+    : existing?.role || 'user';
+
+  const now = new Date().toISOString();
+
+  if (existing) {
+    execute(
+      `UPDATE users SET username = ?, global_name = ?, avatar = ?, role = ?, guilds_json = ?, updated_at = ? WHERE id = ?`,
+      [
+        profile.username,
+        profile.global_name || profile.username,
+        avatarUrl,
+        role,
+        JSON.stringify(eligibleGuilds),
+        now,
+        profile.id
+      ]
+    );
+  } else {
+    execute(
+      `INSERT INTO users (id, username, global_name, avatar, email, role, guilds_json, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        profile.id,
+        profile.username,
+        profile.global_name || profile.username,
+        avatarUrl,
+        profile.email || null,
+        role,
+        JSON.stringify(eligibleGuilds),
+        now,
+        now
+      ]
+    );
+  }
+
+  const updatedUser = queryOne('SELECT * FROM users WHERE id = ?', [profile.id]);
+  const token = signToken(updatedUser);
+  res.cookie('nova_token', token, getCookieOptions(req));
+  return token;
+}
+
+router.post('/discord/complete', async (req, res) => {
+  const { access_token } = req.body || {};
+  if (!access_token) {
+    return res.status(400).json({ error: 'Missing Discord access token.' });
+  }
+  try {
+    const token = await completeDiscordLogin(String(access_token), req, res);
+    res.json({ ok: true, token });
+  } catch (err) {
+    console.error('Discord complete error:', err);
+    res.status(400).json({ error: err.message || 'discord_login_failed' });
+  }
+});
+
+router.get('/discord/callback', async (req, res) => {
+  const { code, error } = req.query;
+  const frontendUrl = String(process.env.FRONTEND_URL || '/').trim();
+  const baseFrontend = frontendUrl.endsWith('/') ? frontendUrl.slice(0, -1) : frontendUrl;
+
+  if (error) {
+    return res.redirect(`${baseFrontend}/?auth_error=${encodeURIComponent(String(error))}`);
+  }
+
+  if (!code) {
+    return res.send(`<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><title>Completing Discord Login...</title></head>
+<body style="background:#07040F;color:#fff;font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;">
+  <p>Signing you in with Discord...</p>
+  <script>
+    (async function () {
+      try {
+        const hash = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+        const accessToken = hash.get('access_token');
+        const err = hash.get('error');
+        if (err) {
+          window.location.replace('${baseFrontend}/?auth_error=' + encodeURIComponent(err));
+          return;
+        }
+        if (!accessToken) {
+          window.location.replace('${baseFrontend}/?auth_error=missing_access_token');
+          return;
+        }
+        const r = await fetch('/api/auth/discord/complete', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({ access_token: accessToken })
+        });
+        const data = await r.json().catch(() => ({}));
+        if (!r.ok || !data.token) {
+          window.location.replace('${baseFrontend}/?auth_error=' + encodeURIComponent(data.error || 'login_failed'));
+          return;
+        }
+        localStorage.setItem('nova_auth_token', data.token);
+        sessionStorage.setItem('nova_human_verified', '1');
+        window.location.replace('${baseFrontend}/dashboard');
+      } catch (e) {
+        window.location.replace('${baseFrontend}/?auth_error=callback_exception');
+      }
+    })();
+  </script>
+</body>
+</html>`);
+  }
+
+  if (!isDiscordConfigured()) {
+    return res.redirect(`${baseFrontend}/?auth_error=missing_config`);
   }
 
   try {
@@ -134,7 +307,7 @@ router.get('/discord/callback', async (req, res) => {
       const errText = await tokenRes.text().catch(() => '');
       console.error('Discord token exchange failed:', tokenRes.status, errText);
       if (tokenRes.status === 429) {
-        return res.redirect(`${frontendUrl}?auth_error=discord_rate_limited_429_try_again_shortly`);
+        return res.redirect(`${baseFrontend}/?auth_error=discord_rate_limited_429_try_again_shortly`);
       }
       let errCode = `token_exchange_failed_${tokenRes.status}`;
       try {
@@ -143,124 +316,15 @@ router.get('/discord/callback', async (req, res) => {
       } catch {
         // keep default
       }
-      return res.redirect(`${frontendUrl}?auth_error=${encodeURIComponent(errCode)}`);
+      return res.redirect(`${baseFrontend}/?auth_error=${encodeURIComponent(errCode)}`);
     }
 
     const tokenData = await tokenRes.json();
-    const accessToken = tokenData.access_token;
-
-    const [profileRes, guildsRes] = await Promise.all([
-      fetch('https://discord.com/api/users/@me', {
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-          'User-Agent': 'NovaNetwork (https://nova-network-vd0k.onrender.com, 1.0)'
-        }
-      }),
-      fetch('https://discord.com/api/users/@me/guilds', {
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-          'User-Agent': 'NovaNetwork (https://nova-network-vd0k.onrender.com, 1.0)'
-        }
-      })
-    ]);
-
-    if (!profileRes.ok) {
-      return res.redirect(`${frontendUrl}?auth_error=profile_fetch_failed`);
-    }
-
-    const profile = await profileRes.json();
-    const rawGuilds = guildsRes.ok ? await guildsRes.json() : [];
-
-    // Filter eligible servers: owner, ADMINISTRATOR (0x8), or MANAGE_GUILD (0x20)
-    const eligibleGuilds = Array.isArray(rawGuilds)
-      ? rawGuilds
-          .filter((g) => {
-            if (g.owner) return true;
-            try {
-              const perms = BigInt(g.permissions || '0');
-              return (perms & 0x8n) === 0x8n || (perms & 0x20n) === 0x20n;
-            } catch {
-              return false;
-            }
-          })
-          .map((g) => ({
-            id: g.id,
-            name: g.name,
-            icon: g.icon
-              ? `https://cdn.discordapp.com/icons/${g.id}/${g.icon}.png?size=128`
-              : null,
-            owner: Boolean(g.owner),
-            permissions: String(g.permissions || '0')
-          }))
-      : [];
-
-    const avatarUrl = profile.avatar
-      ? `https://cdn.discordapp.com/avatars/${profile.id}/${profile.avatar}.png?size=256`
-      : `https://cdn.discordapp.com/embed/avatars/${Number(profile.id) % 5}.png`;
-
-    const adminIds = (process.env.ADMIN_DISCORD_IDS || '')
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean);
-
-    const ownerUsernames = [
-      'rox_gamingyt._89676',
-      'daring_lynx_05522',
-      ...(process.env.OWNER_DISCORD_USERNAMES || '')
-        .split(',')
-        .map((s) => s.trim().toLowerCase())
-        .filter(Boolean)
-    ];
-
-    const existing = queryOne('SELECT * FROM users WHERE id = ?', [profile.id]);
-    const isOwner = ownerUsernames.includes(String(profile.username || '').toLowerCase());
-    const role = isOwner
-      ? 'owner'
-      : adminIds.includes(profile.id)
-      ? 'admin'
-      : existing?.role || 'user';
-
-    const now = new Date().toISOString();
-
-    if (existing) {
-      execute(
-        `UPDATE users SET username = ?, global_name = ?, avatar = ?, role = ?, guilds_json = ?, updated_at = ? WHERE id = ?`,
-        [
-          profile.username,
-          profile.global_name || profile.username,
-          avatarUrl,
-          role,
-          JSON.stringify(eligibleGuilds),
-          now,
-          profile.id
-        ]
-      );
-    } else {
-      execute(
-        `INSERT INTO users (id, username, global_name, avatar, email, role, guilds_json, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [
-          profile.id,
-          profile.username,
-          profile.global_name || profile.username,
-          avatarUrl,
-          profile.email || null,
-          role,
-          JSON.stringify(eligibleGuilds),
-          now,
-          now
-        ]
-      );
-    }
-
-    const updatedUser = queryOne('SELECT * FROM users WHERE id = ?', [profile.id]);
-    const token = signToken(updatedUser);
-    res.cookie('nova_token', token, getCookieOptions(req));
-    const baseFrontend = frontendUrl.endsWith('/') ? frontendUrl.slice(0, -1) : frontendUrl;
+    const token = await completeDiscordLogin(tokenData.access_token, req, res);
     res.redirect(`${baseFrontend}/dashboard#auth_token=${encodeURIComponent(token)}`);
   } catch (err) {
     console.error('Discord OAuth error:', err);
-    res.redirect(`${frontendUrl}?auth_error=oauth_exception`);
+    res.redirect(`${baseFrontend}/?auth_error=${encodeURIComponent(err.message || 'oauth_exception')}`);
   }
 });
 
