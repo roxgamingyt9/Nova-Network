@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import { ToastProvider } from './context/ToastContext';
@@ -6,6 +6,7 @@ import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import LoginModal from './components/LoginModal';
 import LegalConsentModal from './components/LegalConsentModal';
+import SecurityGateModal from './components/SecurityGateModal';
 import HomePage from './pages/HomePage';
 import ExplorePage from './pages/ExplorePage';
 import ListingDetailPage from './pages/ListingDetailPage';
@@ -15,6 +16,10 @@ import AdminPage from './pages/AdminPage';
 import LegalPage from './pages/LegalPage';
 
 export default function App() {
+  const [humanGatePassed, setHumanGatePassed] = useState(
+    () => sessionStorage.getItem('nova_human_verified') === '1'
+  );
+
   return (
     <BrowserRouter>
       <ToastProvider>
@@ -33,8 +38,16 @@ export default function App() {
               </Routes>
             </main>
             <Footer />
-            <LoginModal />
-            <LegalConsentModal />
+            <SecurityGateModal
+              open={!humanGatePassed}
+              onVerified={() => setHumanGatePassed(true)}
+            />
+            {humanGatePassed && (
+              <>
+                <LoginModal />
+                <LegalConsentModal />
+              </>
+            )}
           </div>
         </AuthProvider>
       </ToastProvider>

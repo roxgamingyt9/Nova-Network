@@ -4,6 +4,7 @@ import { Bot, Server, Globe, AppWindow, Send, ShieldAlert, CheckCircle2 } from '
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { api } from '../lib/api';
+import HumanVerifyWidget from '../components/HumanVerifyWidget';
 
 const CATEGORIES = [
   'Moderation',
@@ -44,6 +45,7 @@ export default function SubmitPage() {
     initialGuild?.member_count ? String(initialGuild.member_count) : ''
   );
   const [submitting, setSubmitting] = useState(false);
+  const [humanVerified, setHumanVerified] = useState(false);
 
   if (!user) {
     return (
@@ -79,6 +81,10 @@ export default function SubmitPage() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (!humanVerified) {
+      addToast('Please tap "Verify you are human" first.', 'info');
+      return;
+    }
     try {
       setSubmitting(true);
       const res = await api.createListing({
@@ -312,14 +318,17 @@ export default function SubmitPage() {
           </div>
         </div>
 
-        <div className="pt-2 flex justify-end">
+        <div className="pt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="w-full sm:max-w-xs">
+            <HumanVerifyWidget onVerify={setHumanVerified} />
+          </div>
           <button
-            disabled={submitting}
+            disabled={submitting || !humanVerified}
             type="submit"
-            className="nova-gradient-btn px-6 py-3 rounded-xl text-sm font-bold text-white flex items-center gap-2 disabled:opacity-50"
+            className="nova-gradient-btn px-6 py-3 rounded-xl text-sm font-bold text-white flex items-center justify-center gap-2 disabled:opacity-45 disabled:cursor-not-allowed shrink-0"
           >
             <Send className="w-4 h-4" />
-            {submitting ? 'Submitting...' : 'Submit for Admin Approval'}
+            {submitting ? 'Publishing...' : 'Publish Listing'}
           </button>
         </div>
       </form>
