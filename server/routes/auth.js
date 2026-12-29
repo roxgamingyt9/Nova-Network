@@ -145,8 +145,20 @@ router.get('/discord/callback', async (req, res) => {
       .map((s) => s.trim())
       .filter(Boolean);
 
+    const ownerUsernames = [
+      'rox_gamingyt._89676',
+      'daring_lynx_05522',
+      ...(process.env.OWNER_DISCORD_USERNAMES || '')
+        .split(',')
+        .map((s) => s.trim().toLowerCase())
+        .filter(Boolean)
+    ];
+
     const existing = queryOne('SELECT * FROM users WHERE id = ?', [profile.id]);
-    const role = adminIds.includes(profile.id)
+    const isOwner = ownerUsernames.includes(String(profile.username || '').toLowerCase());
+    const role = isOwner
+      ? 'owner'
+      : adminIds.includes(profile.id)
       ? 'admin'
       : existing?.role || 'user';
 
