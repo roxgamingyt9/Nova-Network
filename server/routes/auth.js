@@ -117,7 +117,10 @@ router.get('/discord/callback', async (req, res) => {
 
     const tokenRes = await fetch('https://discord.com/api/oauth2/token', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        'User-Agent': 'NovaNetwork (https://nova-network-vd0k.onrender.com, 1.0)'
+      },
       body: new URLSearchParams({
         client_id: clientId,
         client_secret: clientSecret,
@@ -130,6 +133,9 @@ router.get('/discord/callback', async (req, res) => {
     if (!tokenRes.ok) {
       const errText = await tokenRes.text().catch(() => '');
       console.error('Discord token exchange failed:', tokenRes.status, errText);
+      if (tokenRes.status === 429) {
+        return res.redirect(`${frontendUrl}?auth_error=discord_rate_limited_429_try_again_shortly`);
+      }
       let errCode = `token_exchange_failed_${tokenRes.status}`;
       try {
         const parsed = JSON.parse(errText);
@@ -145,10 +151,16 @@ router.get('/discord/callback', async (req, res) => {
 
     const [profileRes, guildsRes] = await Promise.all([
       fetch('https://discord.com/api/users/@me', {
-        headers: { Authorization: `Bearer ${accessToken}` }
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'User-Agent': 'NovaNetwork (https://nova-network-vd0k.onrender.com, 1.0)'
+        }
       }),
       fetch('https://discord.com/api/users/@me/guilds', {
-        headers: { Authorization: `Bearer ${accessToken}` }
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'User-Agent': 'NovaNetwork (https://nova-network-vd0k.onrender.com, 1.0)'
+        }
       })
     ]);
 
