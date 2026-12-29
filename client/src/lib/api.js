@@ -1,0 +1,58 @@
+async function request(url, options = {}) {
+  const res = await fetch(url, {
+    credentials: 'include',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(options.headers || {})
+    },
+    ...options
+  });
+
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.error || `Request failed (${res.status})`);
+  }
+  return data;
+}
+
+export const api = {
+  getAuthConfig: () => request('/api/auth/config'),
+  getMe: () => request('/api/auth/me'),
+  demoLogin: (role = 'user') =>
+    request('/api/auth/demo', { method: 'POST', body: JSON.stringify({ role }) }),
+  logout: () => request('/api/auth/logout', { method: 'POST' }),
+
+  getCategories: () => request('/api/listings/categories'),
+  getListings: (params = {}) => {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && v !== '') qs.set(k, v);
+    });
+    return request(`/api/listings?${qs.toString()}`);
+  },
+  getListing: (slug) => request(`/api/listings/${encodeURIComponent(slug)}`),
+  getMyListings: () => request('/api/listings/mine'),
+  getFavorites: () => request('/api/listings/favorites'),
+  createListing: (payload) =>
+    request('/api/listings', { method: 'POST', body: JSON.stringify(payload) }),
+  deleteListing: (id) => request(`/api/listings/${id}`, { method: 'DELETE' }),
+  voteListing: (id) => request(`/api/listings/${id}/vote`, { method: 'POST' }),
+  favoriteListing: (id) => request(`/api/listings/${id}/favorite`, { method: 'POST' }),
+  submitReview: (id, payload) =>
+    request(`/api/listings/${id}/reviews`, { method: 'POST', body: JSON.stringify(payload) }),
+
+  getNotifications: () => request('/api/notifications'),
+  markAllNotificationsRead: () => request('/api/notifications/read-all', { method: 'POST' }),
+  markNotificationRead: (id) => request(`/api/notifications/${id}/read`, { method: 'POST' }),
+
+  getAdminStats: () => request('/api/admin/stats'),
+  getAdminListings: (status = '') =>
+    request(`/api/admin/listings${status ? `?status=${encodeURIComponent(status)}` : ''}`),
+  approveListing: (id) => request(`/api/admin/listings/${id}/approve`, { method: 'POST' }),
+  rejectListing: (id, reason) =>
+    request(`/api/admin/listings/${id}/reject`, {
+      method: 'POST',
+      body: JSON.stringify({ reason })
+    }),
+  toggleFeatureListing: (id) => request(`/api/admin/listings/${id}/feature`, { method: 'POST' })
+};

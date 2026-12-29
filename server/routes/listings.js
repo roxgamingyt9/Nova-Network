@@ -1,0 +1,454 @@
+const express = require('express');
+const { queryAll, queryOne, execute } = require('../db');
+const { optionalAuth, requireAuth } = require('../middleware/auth');
+
+const router = express.Router();
+
+function formatListing(row, userId = null) {
+  if (!row) return null;
+  let isFavorited = false;
+  let hasVoted = false;
+
+  if (userId) {
+    const fav = queryOne('SELECT id FROM favorites WHERE listing_id = ? AND user_id = ?', [row.id, userId]);
+    isFavorited = Boolean(fav);
+    const twelveHoursAgo = new Date(Date.now() - 12 * 60 * 60 * 1000).toISOString();
+    const vote = queryOne(
+      'SELECT id FROM votes WHERE listing_id = ? AND user_id = ? AND created_at > ?',
+      [row.id, userId, twelveHoursAgo]
+    );
+    hasVoted = Boolean(vote);
+  }
+
+  return {
+    id: row.id,
+    slug: row.slug,
+    type: row.type,
+    name: row.name,
+    tagline: row.tagline,
+    description: row.description,
+    category: row.category,
+    tags: JSON.parse(row.tags_json || '[]'),
+    icon_url: row.icon_url,
+    banner_url: row.banner_url,
+    invite_url: row.invite_url,
+    website_url: row.website_url,
+    support_url: row.support_url,
+    discord_id: row.discord_id,
+    guild_id: row.guild_id,
+    member_count: row.member_count,
+    server_count: row.server_count,
+    owner_id: row.owner_id,
+    owner_username: row.owner_username || null,
+    owner_global_name: row.owner_global_name || null,
+    owner_avatar: row.owner_avatar || null,
+    status: row.status,
+    rejection_reason: row.rejection_reason,
+    featured: Boolean(row.featured),
+    votes_count: row.votes_count,
+    rating_avg: Number(row.rating_avg || 0),
+    rating_count: row.rating_count || 0,
+    isFavorited,
+    hasVoted,
+    created_at: row.created_at,
+    updated_at: row.updated_at
+  };
+}
+
+function slugify(text) {
+  return String(text)
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/(^-|-$)+/g, '');
+}
+
+router.get('/categories', (req, res) => {
+  const rows = queryAll(
+    `SELECT category, COUNT(*) AS count FROM listings WHERE status = 'approved' GROUP BY category ORDER BY count DESC`
+  );
+  const typeRows = queryAll(
+    `SELECT type, COUNT(*) AS count FROM listings WHERE status = 'approved' GROUP BY type`
+  );
+  res.json({ categories: rows, types: typeRows });
+});
+
+router.get('/', optionalAuth, (req, res) => {
+  const { type, category, q, sort = 'votes', featured, limit = '24', offset = '0' } = req.query;
+
+  const conditions = ["l.status = 'approved'"];
+  const params = [];
+
+  if (type && ['bot', 'server', 'website', 'app'].includes(type)) {
+    conditions.push('l.type = ?');
+    params.push(type);
+  }
+  if (category && category !== 'All') {
+    conditions.push('l.category = ?');
+    params.push(category);
+  }
+  if (featured === 'true' || featured === '1') {
+    conditions.push('l.featured = 1');
+  }
+  if (q && String(q).trim()) {
+    const term = `%${String(q).trim()}%`;
+    conditions.push('(l.name LIKE ? OR l.tagline LIKE ? OR l.tags_json LIKE ? OR l.category LIKE ?)');
+    params.push(term, term, term, term);
+  }
+
+  let orderBy = 'l.featured DESC, l.votes_count DESC';
+  if (sort === 'rating') {
+    orderBy = 'l.rating_avg DESC, l.rating_count DESC';
+  } else if (sort === 'newest') {
+    orderBy = 'l.created_at DESC';
+  } else if (sort === 'votes') {
+    orderBy = 'l.votes_count DESC, l.rating_avg DESC';
+  }
+
+  const lim = Math.min(Math.max(parseInt(limit, 10) || 24, 1), 100);
+  const off = Math.max(parseInt(offset, 10) || 0, 0);
+
+  const whereClause = conditions.join(' AND ');
+  const totalRow = queryOne(`SELECT COUNT(*) AS total FROM listings l WHERE ${whereClause}`, params);
+
+  const rows = queryAll(
+    `SELECT l.*, u.username AS owner_username, u.global_name AS owner_global_name, u.avatar AS owner_avatar
+     FROM listings l
+     LEFT JOIN users u ON l.owner_id = u.id
+     WHERE ${whereClause}
+     ORDER BY ${orderBy}
+     LIMIT ? OFFSET ?`,
+    [...params, lim, off]
+  );
+
+  res.json({
+    listings: rows.map((r) => formatListing(r, req.user?.id)),
+    total: totalRow ? totalRow.total : 0
+  });
+});
+
+router.get('/mine', requireAuth, (req, res) => {
+  const rows = queryAll(
+    `SELECT l.*, u.username AS owner_username, u.global_name AS owner_global_name, u.avatar AS owner_avatar
+     FROM listings l
+     LEFT JOIN users u ON l.owner_id = u.id
+     WHERE l.owner_id = ?
+     ORDER BY l.created_at DESC`,
+    [req.user.id]
+  );
+  res.json({ listings: rows.map((r) => formatListing(r, req.user.id)) });
+});
+
+router.get('/favorites', requireAuth, (req, res) => {
+  const rows = queryAll(
+    `SELECT l.*, u.username AS owner_username, u.global_name AS owner_global_name, u.avatar AS owner_avatar
+     FROM favorites f
+     JOIN listings l ON f.listing_id = l.id
+     LEFT JOIN users u ON l.owner_id = u.id
+     WHERE f.user_id = ? AND l.status = 'approved'
+     ORDER BY f.created_at DESC`,
+    [req.user.id]
+  );
+  res.json({ listings: rows.map((r) => formatListing(r, req.user.id)) });
+});
+
+router.get('/:slug', optionalAuth, (req, res) => {
+  const row = queryOne(
+    `SELECT l.*, u.username AS owner_username, u.global_name AS owner_global_name, u.avatar AS owner_avatar
+     FROM listings l
+     LEFT JOIN users u ON l.owner_id = u.id
+     WHERE l.slug = ?`,
+    [req.params.slug]
+  );
+
+  if (!row) {
+    return res.status(404).json({ error: 'Listing not found.' });
+  }
+
+  if (row.status !== 'approved') {
+    const isOwner = req.user && req.user.id === row.owner_id;
+    const isAdmin = req.user && req.user.role === 'admin';
+    if (!isOwner && !isAdmin) {
+      return res.status(403).json({ error: 'This listing is not publicly available.' });
+    }
+  }
+
+  const reviews = queryAll(
+    `SELECT r.*, u.username, u.global_name, u.avatar
+     FROM reviews r
+     JOIN users u ON r.user_id = u.id
+     WHERE r.listing_id = ?
+     ORDER BY r.created_at DESC`,
+    [row.id]
+  );
+
+  res.json({
+    listing: formatListing(row, req.user?.id),
+    reviews
+  });
+});
+
+router.post('/', requireAuth, (req, res) => {
+  const {
+    type,
+    name,
+    tagline,
+    description,
+    category,
+    tags = [],
+    icon_url,
+    banner_url,
+    invite_url,
+    website_url,
+    support_url,
+    discord_id,
+    guild_id,
+    member_count = 0,
+    server_count = 0
+  } = req.body || {};
+
+  if (!['bot', 'server', 'website', 'app'].includes(type)) {
+    return res.status(400).json({ error: 'Invalid listing type.' });
+  }
+  if (!name || !tagline || !description || !category) {
+    return res.status(400).json({ error: 'Name, tagline, description, and category are required.' });
+  }
+
+  let isVerifiedGuild = false;
+  if (type === 'server' && guild_id) {
+    const userGuilds = req.user.guilds || [];
+    const ownsGuild = userGuilds.some((g) => g.id === guild_id);
+    if (!ownsGuild) {
+      return res.status(403).json({ error: 'Selected Discord server is not in your eligible servers.' });
+    }
+    isVerifiedGuild = true;
+  }
+
+  let resolvedInviteUrl = invite_url?.trim() || null;
+  if (!resolvedInviteUrl && type === 'bot' && discord_id?.trim()) {
+    resolvedInviteUrl = `https://discord.com/oauth2/authorize?client_id=${encodeURIComponent(discord_id.trim())}&scope=bot%20applications.commands&permissions=0`;
+  }
+
+  const initialStatus = isVerifiedGuild ? 'approved' : 'pending';
+
+  let baseSlug = slugify(name) || `listing-${Date.now()}`;
+  let slug = baseSlug;
+  let counter = 1;
+  while (queryOne('SELECT id FROM listings WHERE slug = ?', [slug])) {
+    slug = `${baseSlug}-${counter++}`;
+  }
+
+  const cleanTags = Array.isArray(tags)
+    ? tags.map((t) => String(t).trim()).filter(Boolean).slice(0, 6)
+    : String(tags || '')
+        .split(',')
+        .map((t) => t.trim())
+        .filter(Boolean)
+        .slice(0, 6);
+
+  const defaultIcon = `https://api.dicebear.com/9.x/shapes/svg?seed=${encodeURIComponent(name)}&backgroundColor=6366f1`;
+  const now = new Date().toISOString();
+
+  const { lastInsertRowid } = execute(
+    `INSERT INTO listings (
+      slug, type, name, tagline, description, category, tags_json,
+      icon_url, banner_url, invite_url, website_url, support_url,
+      discord_id, guild_id, member_count, server_count, owner_id,
+      status, featured, votes_count, rating_avg, rating_count, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 0, 0, ?, ?)`,
+    [
+      slug,
+      type,
+      name.trim(),
+      tagline.trim(),
+      description.trim(),
+      category.trim(),
+      JSON.stringify(cleanTags),
+      icon_url?.trim() || defaultIcon,
+      banner_url?.trim() || null,
+      resolvedInviteUrl,
+      website_url?.trim() || null,
+      support_url?.trim() || null,
+      discord_id?.trim() || null,
+      guild_id || null,
+      Number(member_count) || 0,
+      Number(server_count) || 0,
+      req.user.id,
+      initialStatus,
+      now,
+      now
+    ]
+  );
+
+  // Notify all admins of new submission
+  const admins = queryAll("SELECT id FROM users WHERE role = 'admin'");
+  for (const admin of admins) {
+    execute(
+      `INSERT INTO notifications (user_id, type, title, message, link, is_read, created_at)
+       VALUES (?, 'system', ?, ?, '/admin', 0, ?)`,
+      [
+        admin.id,
+        'New Submission Awaiting Review',
+        `${req.user.global_name || req.user.username} submitted "${name.trim()}" (${type}).`,
+        now
+      ]
+    );
+  }
+
+  const created = queryOne(
+    `SELECT l.*, u.username AS owner_username, u.global_name AS owner_global_name, u.avatar AS owner_avatar
+     FROM listings l LEFT JOIN users u ON l.owner_id = u.id WHERE l.id = ?`,
+    [lastInsertRowid]
+  );
+
+  res.status(201).json({ listing: formatListing(created, req.user.id) });
+});
+
+router.delete('/:id', requireAuth, (req, res) => {
+  const listing = queryOne('SELECT * FROM listings WHERE id = ?', [req.params.id]);
+  if (!listing) {
+    return res.status(404).json({ error: 'Listing not found.' });
+  }
+  if (listing.owner_id !== req.user.id && req.user.role !== 'admin') {
+    return res.status(403).json({ error: 'You do not have permission to delete this listing.' });
+  }
+  execute('DELETE FROM listings WHERE id = ?', [listing.id]);
+  res.json({ ok: true });
+});
+
+router.post('/:id/vote', requireAuth, (req, res) => {
+  const listing = queryOne("SELECT * FROM listings WHERE id = ? AND status = 'approved'", [req.params.id]);
+  if (!listing) {
+    return res.status(404).json({ error: 'Approved listing not found.' });
+  }
+
+  const twelveHoursAgo = new Date(Date.now() - 12 * 60 * 60 * 1000).toISOString();
+  const recentVote = queryOne(
+    'SELECT id FROM votes WHERE listing_id = ? AND user_id = ? AND created_at > ?',
+    [listing.id, req.user.id, twelveHoursAgo]
+  );
+
+  if (recentVote) {
+    return res.status(429).json({ error: 'You have already voted for this listing in the last 12 hours.' });
+  }
+
+  const now = new Date().toISOString();
+  execute('INSERT INTO votes (listing_id, user_id, created_at) VALUES (?, ?, ?)', [
+    listing.id,
+    req.user.id,
+    now
+  ]);
+  execute('UPDATE listings SET votes_count = votes_count + 1 WHERE id = ?', [listing.id]);
+
+  if (listing.owner_id !== req.user.id) {
+    execute(
+      `INSERT INTO notifications (user_id, type, title, message, link, is_read, created_at)
+       VALUES (?, 'vote', ?, ?, ?, 0, ?)`,
+      [
+        listing.owner_id,
+        'New Upvote Received!',
+        `${req.user.global_name || req.user.username} upvoted "${listing.name}".`,
+        `/listing/${listing.slug}`,
+        now
+      ]
+    );
+  }
+
+  const updated = queryOne('SELECT votes_count FROM listings WHERE id = ?', [listing.id]);
+  res.json({ votes_count: updated.votes_count, hasVoted: true });
+});
+
+router.post('/:id/favorite', requireAuth, (req, res) => {
+  const listing = queryOne("SELECT * FROM listings WHERE id = ? AND status = 'approved'", [req.params.id]);
+  if (!listing) {
+    return res.status(404).json({ error: 'Approved listing not found.' });
+  }
+
+  const existing = queryOne('SELECT id FROM favorites WHERE listing_id = ? AND user_id = ?', [
+    listing.id,
+    req.user.id
+  ]);
+
+  if (existing) {
+    execute('DELETE FROM favorites WHERE id = ?', [existing.id]);
+    return res.json({ favorited: false });
+  }
+
+  execute('INSERT INTO favorites (listing_id, user_id, created_at) VALUES (?, ?, ?)', [
+    listing.id,
+    req.user.id,
+    new Date().toISOString()
+  ]);
+  res.json({ favorited: true });
+});
+
+router.post('/:id/reviews', requireAuth, (req, res) => {
+  const listing = queryOne("SELECT * FROM listings WHERE id = ? AND status = 'approved'", [req.params.id]);
+  if (!listing) {
+    return res.status(404).json({ error: 'Approved listing not found.' });
+  }
+
+  const { rating, comment } = req.body || {};
+  const numRating = Number(rating);
+  if (!Number.isInteger(numRating) || numRating < 1 || numRating > 5) {
+    return res.status(400).json({ error: 'Rating must be an integer between 1 and 5.' });
+  }
+  if (!comment || String(comment).trim().length < 3) {
+    return res.status(400).json({ error: 'Please write a review comment (at least 3 characters).' });
+  }
+
+  const now = new Date().toISOString();
+  const existing = queryOne('SELECT id FROM reviews WHERE listing_id = ? AND user_id = ?', [
+    listing.id,
+    req.user.id
+  ]);
+
+  if (existing) {
+    execute('UPDATE reviews SET rating = ?, comment = ?, updated_at = ? WHERE id = ?', [
+      numRating,
+      String(comment).trim(),
+      now,
+      existing.id
+    ]);
+  } else {
+    execute(
+      'INSERT INTO reviews (listing_id, user_id, rating, comment, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
+      [listing.id, req.user.id, numRating, String(comment).trim(), now, now]
+    );
+  }
+
+  const stats = queryOne(
+    'SELECT AVG(rating) AS avg_rating, COUNT(*) AS cnt FROM reviews WHERE listing_id = ?',
+    [listing.id]
+  );
+
+  const avg = stats && stats.avg_rating ? Number(Number(stats.avg_rating).toFixed(1)) : 0;
+  const cnt = stats ? stats.cnt : 0;
+
+  execute('UPDATE listings SET rating_avg = ?, rating_count = ? WHERE id = ?', [avg, cnt, listing.id]);
+
+  if (listing.owner_id !== req.user.id && !existing) {
+    execute(
+      `INSERT INTO notifications (user_id, type, title, message, link, is_read, created_at)
+       VALUES (?, 'review', ?, ?, ?, 0, ?)`,
+      [
+        listing.owner_id,
+        'New Review Posted',
+        `${req.user.global_name || req.user.username} rated "${listing.name}" ${numRating}/5 stars.`,
+        `/listing/${listing.slug}`,
+        now
+      ]
+    );
+  }
+
+  const reviews = queryAll(
+    `SELECT r.*, u.username, u.global_name, u.avatar
+     FROM reviews r JOIN users u ON r.user_id = u.id
+     WHERE r.listing_id = ? ORDER BY r.created_at DESC`,
+    [listing.id]
+  );
+
+  res.json({ rating_avg: avg, rating_count: cnt, reviews });
+});
+
+module.exports = router;

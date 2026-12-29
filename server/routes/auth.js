@@ -1,0 +1,230 @@
+const express = require('express');
+const { queryOne, execute } = require('../db');
+const { signToken, requireAuth, optionalAuth } = require('../middleware/auth');
+
+const router = express.Router();
+
+function isDiscordConfigured() {
+  return Boolean(process.env.DISCORD_CLIENT_ID && process.env.DISCORD_CLIENT_SECRET);
+}
+
+function getCookieOptions() {
+  return {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: process.env.NODE_ENV === 'production',
+    maxAge: 7 * 24 * 60 * 60 * 1000
+  };
+}
+
+function sanitizeUser(user) {
+  if (!user) return null;
+  return {
+    id: user.id,
+    username: user.username,
+    global_name: user.global_name,
+    avatar: user.avatar,
+    email: user.email,
+    role: user.role,
+    guilds: typeof user.guilds_json === 'string' ? JSON.parse(user.guilds_json || '[]') : (user.guilds || []),
+    created_at: user.created_at
+  };
+}
+
+router.get('/config', (req, res) => {
+  res.json({
+    discordEnabled: isDiscordConfigured()
+  });
+});
+
+router.get('/me', optionalAuth, (req, res) => {
+  if (!req.user) {
+    return res.json({ user: null, unreadNotifications: 0 });
+  }
+  const unreadRow = queryOne(
+    'SELECT COUNT(*) AS count FROM notifications WHERE user_id = ? AND is_read = 0',
+    [req.user.id]
+  );
+  res.json({
+    user: sanitizeUser(req.user),
+    unreadNotifications: unreadRow ? unreadRow.count : 0
+  });
+});
+
+router.get('/discord', (req, res) => {
+  if (!isDiscordConfigured()) {
+    return res.status(400).json({
+      error: 'Discord OAuth2 is not configured in .env. Use Demo Login or configure DISCORD_CLIENT_ID and DISCORD_CLIENT_SECRET.'
+    });
+  }
+
+  const params = new URLSearchParams({
+    client_id: process.env.DISCORD_CLIENT_ID,
+    redirect_uri: process.env.DISCORD_REDIRECT_URI || 'http://localhost:3000/api/auth/discord/callback',
+    response_type: 'code',
+    scope: 'identify guilds'
+  });
+
+  res.redirect(`https://discord.com/api/oauth2/authorize?${params.toString()}`);
+});
+
+router.get('/discord/callback', async (req, res) => {
+  const { code } = req.query;
+  const frontendUrl = process.env.FRONTEND_URL || '/';
+
+  if (!code || !isDiscordConfigured()) {
+    return res.redirect(`${frontendUrl}?auth_error=missing_code`);
+  }
+
+  try {
+    const redirectUri = process.env.DISCORD_REDIRECT_URI || 'http://localhost:3000/api/auth/discord/callback';
+    const tokenRes = await fetch('https://discord.com/api/oauth2/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        client_id: process.env.DISCORD_CLIENT_ID,
+        client_secret: process.env.DISCORD_CLIENT_SECRET,
+        grant_type: 'authorization_code',
+        code: String(code),
+        redirect_uri: redirectUri
+      })
+    });
+
+    if (!tokenRes.ok) {
+      return res.redirect(`${frontendUrl}?auth_error=token_exchange_failed`);
+    }
+
+    const tokenData = await tokenRes.json();
+    const accessToken = tokenData.access_token;
+
+    const [profileRes, guildsRes] = await Promise.all([
+      fetch('https://discord.com/api/users/@me', {
+        headers: { Authorization: `Bearer ${accessToken}` }
+      }),
+      fetch('https://discord.com/api/users/@me/guilds', {
+        headers: { Authorization: `Bearer ${accessToken}` }
+      })
+    ]);
+
+    if (!profileRes.ok) {
+      return res.redirect(`${frontendUrl}?auth_error=profile_fetch_failed`);
+    }
+
+    const profile = await profileRes.json();
+    const rawGuilds = guildsRes.ok ? await guildsRes.json() : [];
+
+    // Filter eligible servers: owner, ADMINISTRATOR (0x8), or MANAGE_GUILD (0x20)
+    const eligibleGuilds = Array.isArray(rawGuilds)
+      ? rawGuilds
+          .filter((g) => {
+            if (g.owner) return true;
+            try {
+              const perms = BigInt(g.permissions || '0');
+              return (perms & 0x8n) === 0x8n || (perms & 0x20n) === 0x20n;
+            } catch {
+              return false;
+            }
+          })
+          .map((g) => ({
+            id: g.id,
+            name: g.name,
+            icon: g.icon
+              ? `https://cdn.discordapp.com/icons/${g.id}/${g.icon}.png?size=128`
+              : null,
+            owner: Boolean(g.owner),
+            permissions: String(g.permissions || '0')
+          }))
+      : [];
+
+    const avatarUrl = profile.avatar
+      ? `https://cdn.discordapp.com/avatars/${profile.id}/${profile.avatar}.png?size=256`
+      : `https://cdn.discordapp.com/embed/avatars/${Number(profile.id) % 5}.png`;
+
+    const adminIds = (process.env.ADMIN_DISCORD_IDS || '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    const existing = queryOne('SELECT * FROM users WHERE id = ?', [profile.id]);
+    const role = adminIds.includes(profile.id)
+      ? 'admin'
+      : existing?.role || 'user';
+
+    const now = new Date().toISOString();
+
+    if (existing) {
+      execute(
+        `UPDATE users SET username = ?, global_name = ?, avatar = ?, role = ?, guilds_json = ?, updated_at = ? WHERE id = ?`,
+        [
+          profile.username,
+          profile.global_name || profile.username,
+          avatarUrl,
+          role,
+          JSON.stringify(eligibleGuilds),
+          now,
+          profile.id
+        ]
+      );
+    } else {
+      execute(
+        `INSERT INTO users (id, username, global_name, avatar, email, role, guilds_json, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          profile.id,
+          profile.username,
+          profile.global_name || profile.username,
+          avatarUrl,
+          profile.email || null,
+          role,
+          JSON.stringify(eligibleGuilds),
+          now,
+          now
+        ]
+      );
+    }
+
+    const updatedUser = queryOne('SELECT * FROM users WHERE id = ?', [profile.id]);
+    const token = signToken(updatedUser);
+    res.cookie('nova_token', token, getCookieOptions());
+    const baseFrontend = frontendUrl.endsWith('/') ? frontendUrl.slice(0, -1) : frontendUrl;
+    res.redirect(`${baseFrontend}/dashboard`);
+  } catch (err) {
+    console.error('Discord OAuth error:', err);
+    res.redirect(`${frontendUrl}?auth_error=oauth_exception`);
+  }
+});
+
+// Demo / Sandbox login for immediate local testing without Discord Developer Portal keys
+router.post('/demo', (req, res) => {
+  const { role = 'user' } = req.body || {};
+  const targetId = role === 'admin' ? '100000000000000001' : '100000000000000002';
+  const user = queryOne('SELECT * FROM users WHERE id = ?', [targetId]);
+
+  if (!user) {
+    return res.status(404).json({ error: 'Demo account not found.' });
+  }
+
+  const token = signToken(user);
+  res.cookie('nova_token', token, getCookieOptions());
+
+  const unreadRow = queryOne(
+    'SELECT COUNT(*) AS count FROM notifications WHERE user_id = ? AND is_read = 0',
+    [user.id]
+  );
+
+  res.json({
+    user: sanitizeUser(user),
+    unreadNotifications: unreadRow ? unreadRow.count : 0
+  });
+});
+
+router.post('/logout', (req, res) => {
+  res.clearCookie('nova_token', getCookieOptions());
+  res.json({ ok: true });
+});
+
+router.get('/guilds', requireAuth, (req, res) => {
+  res.json({ guilds: req.user.guilds || [] });
+});
+
+module.exports = router;
