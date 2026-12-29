@@ -9,75 +9,234 @@
   }
 
   body {
-    background-color: #06070a;
+    position: relative;
+    overflow-x: hidden;
+    background-color: #07040F;
+    /* Subtle multi-layer starfield */
     background-image:
-      radial-gradient(ellipse 65% 40% at 50% -10%, rgba(139, 92, 246, 0.11), transparent 70%),
-      radial-gradient(ellipse 45% 35% at 85% 0%, rgba(59, 130, 246, 0.07), transparent 65%);
+      radial-gradient(1px 1px at 12% 18%, rgba(255, 255, 255, 0.55) 50%, transparent 100%),
+      radial-gradient(1px 1px at 28% 72%, rgba(217, 70, 239, 0.45) 50%, transparent 100%),
+      radial-gradient(1.2px 1.2px at 44% 34%, rgba(255, 255, 255, 0.4) 50%, transparent 100%),
+      radial-gradient(1px 1px at 67% 14%, rgba(168, 85, 247, 0.5) 50%, transparent 100%),
+      radial-gradient(1.5px 1.5px at 81% 58%, rgba(255, 255, 255, 0.45) 50%, transparent 100%),
+      radial-gradient(1px 1px at 91% 85%, rgba(139, 92, 246, 0.45) 50%, transparent 100%),
+      radial-gradient(1px 1px at 8% 90%, rgba(255, 255, 255, 0.35) 50%, transparent 100%),
+      radial-gradient(1.2px 1.2px at 54% 88%, rgba(217, 70, 239, 0.35) 50%, transparent 100%);
+    background-size: 420px 420px, 520px 520px, 360px 360px, 480px 480px, 600px 600px, 440px 440px, 500px 500px, 560px 560px;
     background-attachment: fixed;
     min-height: 100vh;
+    font-family: Inter, system-ui, -apple-system, sans-serif;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   }
 
+  /* Slowly drifting ambient purple glows */
+  body::before,
+  body::after {
+    content: "";
+    position: fixed;
+    pointer-events: none;
+    z-index: -1;
+    border-radius: 9999px;
+    filter: blur(110px);
+    will-change: transform, opacity;
+  }
+
+  body::before {
+    width: 620px;
+    height: 440px;
+    top: -140px;
+    left: -100px;
+    background: radial-gradient(circle, rgba(139, 92, 246, 0.24) 0%, rgba(168, 85, 247, 0.12) 45%, transparent 72%);
+    animation: driftGlowA 20s ease-in-out infinite alternate;
+  }
+
+  body::after {
+    width: 560px;
+    height: 420px;
+    bottom: -140px;
+    right: -100px;
+    background: radial-gradient(circle, rgba(217, 70, 239, 0.18) 0%, rgba(139, 92, 246, 0.12) 48%, transparent 72%);
+    animation: driftGlowB 24s ease-in-out infinite alternate;
+  }
+
   h1, h2, h3, h4 {
-    font-family: "Space Grotesk", Inter, system-ui, sans-serif;
+    font-family: Orbitron, Inter, system-ui, sans-serif;
+    letter-spacing: -0.015em;
+  }
+
+  /* Neon focus glow on inputs, textareas, and selects */
+  input:not([type="checkbox"]):not([type="radio"]):focus,
+  textarea:focus,
+  select:focus {
+    outline: none;
+    border-color: rgba(168, 85, 247, 0.78) !important;
+    box-shadow:
+      0 0 0 2px rgba(168, 85, 247, 0.22),
+      0 0 22px -2px rgba(217, 70, 239, 0.35);
   }
 }
 
 @layer utilities {
+  /* Frosted glass navbar with glowing animated bottom border */
   .glass {
-    background: rgba(9, 11, 16, 0.82);
-    backdrop-filter: blur(16px) saturate(150%);
-    -webkit-backdrop-filter: blur(16px) saturate(150%);
-    border: 1px solid rgba(255, 255, 255, 0.07);
+    background: rgba(10, 6, 22, 0.76);
+    backdrop-filter: blur(18px) saturate(170%);
+    -webkit-backdrop-filter: blur(18px) saturate(170%);
+    border-color: rgba(168, 85, 247, 0.22);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.06),
+      0 8px 32px -12px rgba(139, 92, 246, 0.25);
   }
 
+  header.glass::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(139, 92, 246, 0.65), rgba(217, 70, 239, 0.75), rgba(168, 85, 247, 0.65), transparent);
+    background-size: 200% 100%;
+    animation: borderFlow 6s linear infinite;
+    pointer-events: none;
+  }
+
+  /* Frosted glass cards with glowing animated gradient border */
   .glass-card {
-    background: linear-gradient(180deg, #10131c 0%, #0b0d14 100%);
-    border: 1px solid rgba(255, 255, 255, 0.07);
+    position: relative;
+    background: linear-gradient(165deg, rgba(20, 12, 38, 0.78) 0%, rgba(10, 6, 20, 0.88) 100%);
+    backdrop-filter: blur(16px) saturate(150%);
+    -webkit-backdrop-filter: blur(16px) saturate(150%);
+    border: 1px solid rgba(168, 85, 247, 0.22);
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.04),
-      0 8px 24px -12px rgba(0, 0, 0, 0.7);
+      inset 0 1px 0 rgba(255, 255, 255, 0.07),
+      0 12px 30px -14px rgba(0, 0, 0, 0.8);
     transition:
-      transform 0.2s cubic-bezier(0.16, 1, 0.3, 1),
-      border-color 0.2s ease,
-      box-shadow 0.2s ease;
+      transform 0.26s cubic-bezier(0.16, 1, 0.3, 1),
+      border-color 0.26s ease,
+      box-shadow 0.26s ease;
+  }
+
+  .glass-card::before {
+    content: "";
+    position: absolute;
+    inset: -1px;
+    border-radius: inherit;
+    padding: 1px;
+    background: linear-gradient(125deg, rgba(139, 92, 246, 0.55), rgba(217, 70, 239, 0.45), rgba(168, 85, 247, 0.2), rgba(217, 70, 239, 0.55));
+    background-size: 260% 260%;
+    animation: borderFlow 7s ease infinite;
+    -webkit-mask:
+      linear-gradient(#fff 0 0) content-box,
+      linear-gradient(#fff 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    pointer-events: none;
+    opacity: 0.55;
+    transition: opacity 0.26s ease;
   }
 
   .glass-card:hover {
-    transform: translateY(-2px);
-    border-color: rgba(139, 92, 246, 0.32);
+    transform: translateY(-4px);
+    border-color: rgba(217, 70, 239, 0.55);
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.08),
-      0 16px 32px -14px rgba(59, 130, 246, 0.14),
-      0 0 0 1px rgba(139, 92, 246, 0.12);
+      inset 0 1px 0 rgba(255, 255, 255, 0.12),
+      0 18px 42px -12px rgba(168, 85, 247, 0.36),
+      0 0 28px -6px rgba(217, 70, 239, 0.28);
+  }
+
+  .glass-card:hover::before {
+    opacity: 1;
+  }
+
+  /* Scroll-reveal state for cards */
+  .glass-card.nova-reveal {
+    opacity: 0;
+    transform: translateY(16px);
+    transition:
+      opacity 0.55s cubic-bezier(0.16, 1, 0.3, 1),
+      transform 0.55s cubic-bezier(0.16, 1, 0.3, 1),
+      border-color 0.26s ease,
+      box-shadow 0.26s ease;
+  }
+
+  .glass-card.nova-reveal.is-visible {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  .glass-card.nova-reveal.is-visible:hover {
+    transform: translateY(-4px);
   }
 
   .surface-panel {
-    background: #0b0d13;
-    border: 1px solid rgba(255, 255, 255, 0.07);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
+    position: relative;
+    background: rgba(13, 8, 25, 0.78);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid rgba(168, 85, 247, 0.2);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.05),
+      0 10px 28px -14px rgba(139, 92, 246, 0.2);
+  }
+
+  /* Neon focus glow for search bar containers */
+  .nova-search-focus {
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  }
+
+  .nova-search-focus:focus-within {
+    border-color: rgba(217, 70, 239, 0.7) !important;
+    box-shadow:
+      0 0 0 2px rgba(168, 85, 247, 0.22),
+      0 0 30px -4px rgba(217, 70, 239, 0.38);
+  }
+
+  .nova-search-focus input:focus {
+    box-shadow: none !important;
+    border-color: transparent !important;
   }
 
   .nova-gradient-text {
-    background: linear-gradient(135deg, #c4b5fd 0%, #8b5cf6 50%, #60a5fa 100%);
+    background: linear-gradient(135deg, #e9d5ff 0%, #a855f7 48%, #d946ef 100%);
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
   }
 
+  /* Gradient buttons with light sweep on hover */
   .nova-gradient-btn {
-    background: linear-gradient(135deg, #7c3aed 0%, #4f46e5 55%, #2563eb 100%);
+    position: relative;
+    overflow: hidden;
+    background: linear-gradient(135deg, #8B5CF6 0%, #A855F7 52%, #D946EF 100%);
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.2),
-      0 4px 16px -4px rgba(99, 102, 241, 0.45);
-    transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+      inset 0 1px 0 rgba(255, 255, 255, 0.26),
+      0 6px 20px -4px rgba(168, 85, 247, 0.55);
+    transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s ease, filter 0.2s ease;
+  }
+
+  .nova-gradient-btn::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: -120%;
+    width: 65%;
+    height: 100%;
+    background: linear-gradient(105deg, transparent 0%, rgba(255, 255, 255, 0.38) 50%, transparent 100%);
+    transform: skewX(-20deg);
+    transition: left 0.55s cubic-bezier(0.16, 1, 0.3, 1);
+    pointer-events: none;
   }
 
   .nova-gradient-btn:hover {
-    filter: brightness(1.09);
+    filter: brightness(1.08);
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.26),
-      0 8px 22px -4px rgba(124, 58, 237, 0.55);
+      inset 0 1px 0 rgba(255, 255, 255, 0.32),
+      0 10px 28px -4px rgba(217, 70, 239, 0.62);
     transform: translateY(-1px);
+  }
+
+  .nova-gradient-btn:hover::after {
+    left: 145%;
   }
 
   .nova-gradient-btn:active {
@@ -89,18 +248,88 @@
   }
 }
 
+@keyframes driftGlowA {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.85;
+  }
+  100% {
+    transform: translate3d(140px, 90px, 0) scale(1.12);
+    opacity: 1;
+  }
+}
+
+@keyframes driftGlowB {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.8;
+  }
+  100% {
+    transform: translate3d(-130px, -80px, 0) scale(1.15);
+    opacity: 1;
+  }
+}
+
+@keyframes borderFlow {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
 /* Custom Scrollbar */
 ::-webkit-scrollbar {
   width: 7px;
   height: 7px;
 }
 ::-webkit-scrollbar-track {
-  background: #06070a;
+  background: #07040F;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.14);
+  background: rgba(168, 85, 247, 0.32);
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(139, 92, 246, 0.45);
+  background: rgba(217, 70, 239, 0.6);
+}
+
+/* Respect prefers-reduced-motion */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  body::before,
+  body::after,
+  header.glass::after,
+  .glass-card::before,
+  .animate-fade-up,
+  .animate-fade-in,
+  .animate-pulse-subtle,
+  .animate-pulse {
+    animation: none !important;
+  }
+
+  .glass-card,
+  .glass-card.nova-reveal,
+  .nova-gradient-btn,
+  .nova-gradient-btn::after,
+  .nova-search-focus {
+    transition: none !important;
+  }
+
+  .glass-card.nova-reveal {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+
+  .glass-card:hover,
+  .nova-gradient-btn:hover {
+    transform: none !important;
+  }
 }

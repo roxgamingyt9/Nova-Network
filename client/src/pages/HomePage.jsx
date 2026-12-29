@@ -102,7 +102,7 @@ export default function HomePage() {
           {/* Command-Style Search Bar */}
           <form
             onSubmit={handleSearch}
-            className="mt-8 max-w-xl mx-auto flex items-center gap-2 p-1.5 rounded-xl bg-[#0b0d13] border border-white/[0.09] focus-within:border-violet-500/50 shadow-2xl transition-colors"
+            className="mt-8 max-w-xl mx-auto flex items-center gap-2 p-1.5 rounded-xl bg-[#0b0d13]/85 border border-white/[0.09] nova-search-focus shadow-2xl transition-colors"
           >
             <Search className="w-4 h-4 text-zinc-500 ml-3 shrink-0" />
             <input
