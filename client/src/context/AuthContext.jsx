@@ -5,6 +5,7 @@ const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
+  const [banInfo, setBanInfo] = useState(null);
   const [unreadNotifications, setUnreadNotifications] = useState(0);
   const [discordEnabled, setDiscordEnabled] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -13,19 +14,25 @@ export function AuthProvider({ children }) {
   const refreshAuth = useCallback(async () => {
     try {
       const [meData, cfgData] = await Promise.all([api.getMe(), api.getAuthConfig()]);
+      setDiscordEnabled(Boolean(cfgData.discordEnabled));
+
+      if (meData.banned && meData.ban) {
+        setUser(null);
+        setBanInfo(meData.ban);
+        setLoginModalOpen(false);
+        return;
+      }
+
+      setBanInfo(null);
       setUser(meData.user);
       setUnreadNotifications(meData.unreadNotifications || 0);
-      setDiscordEnabled(Boolean(cfgData.discordEnabled));
+
       if (!meData.user && !sessionStorage.getItem('nova_login_prompted')) {
         sessionStorage.setItem('nova_login_prompted', '1');
         setLoginModalOpen(true);
       }
     } catch {
       setUser(null);
-      if (!sessionStorage.getItem('nova_login_prompted')) {
-        sessionStorage.setItem('nova_login_prompted', '1');
-        setLoginModalOpen(true);
-      }
     } finally {
       setLoading(false);
     }
@@ -37,6 +44,13 @@ export function AuthProvider({ children }) {
 
   const demoLogin = async (role = 'user', accessKey = '') => {
     const data = await api.demoLogin(role, accessKey);
+    if (data.banned && data.ban) {
+      setUser(null);
+      setBanInfo(data.ban);
+      setLoginModalOpen(false);
+      return null;
+    }
+    setBanInfo(null);
     setUser(data.user);
     setUnreadNotifications(data.unreadNotifications || 0);
     setLoginModalOpen(false);
@@ -46,6 +60,7 @@ export function AuthProvider({ children }) {
   const logout = async () => {
     await api.logout();
     setUser(null);
+    setBanInfo(null);
     setUnreadNotifications(0);
   };
 
@@ -53,6 +68,7 @@ export function AuthProvider({ children }) {
     <AuthContext.Provider
       value={{
         user,
+        banInfo,
         unreadNotifications,
         setUnreadNotifications,
         discordEnabled,

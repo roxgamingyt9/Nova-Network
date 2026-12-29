@@ -9,7 +9,14 @@ import {
   Users,
   Layers,
   Clock,
-  ChevronUp
+  ChevronUp,
+  Eye,
+  Flag,
+  Ban,
+  UserX,
+  Crown,
+  Activity,
+  Search
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -19,42 +26,58 @@ export default function AdminPage() {
   const { user } = useAuth();
   const { addToast } = useToast();
 
+  const [section, setSection] = useState('users'); // 'users' | 'listings' | 'reports'
   const [stats, setStats] = useState(null);
   const [listings, setListings] = useState([]);
-  const [statusFilter, setStatusFilter] = useState('pending');
+  const [usersList, setUsersList] = useState([]);
+  const [reports, setReports] = useState([]);
+  const [userSearch, setUserSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
   const [loading, setLoading] = useState(true);
+
   const [rejectTarget, setRejectTarget] = useState(null);
   const [rejectReason, setRejectReason] = useState('');
 
+  const [modTarget, setModTarget] = useState(null); // { user, action: 'ban' | 'timeout' | 'kick' }
+  const [modMinutes, setModMinutes] = useState('60');
+  const [modPermanent, setModPermanent] = useState(false);
+  const [modReason, setModReason] = useState('');
+
+  const isStaff = user && ['admin', 'owner'].includes(user.role);
+
   const loadAdmin = useCallback(async () => {
-    if (!user || !['admin', 'owner'].includes(user.role)) return;
+    if (!isStaff) return;
     setLoading(true);
     try {
-      const [statsRes, listRes] = await Promise.all([
+      const [statsRes, listRes, usersRes, reportsRes] = await Promise.all([
         api.getAdminStats(),
-        api.getAdminListings(statusFilter === 'all' ? '' : statusFilter)
+        api.getAdminListings(statusFilter === 'all' ? '' : statusFilter),
+        api.getAdminUsers(),
+        api.getAdminReports()
       ]);
       setStats(statsRes);
       setListings(listRes.listings || []);
+      setUsersList(usersRes.users || []);
+      setReports(reportsRes.reports || []);
     } catch (err) {
       addToast(err.message, 'error');
     } finally {
       setLoading(false);
     }
-  }, [user?.id, user?.role, statusFilter]);
+  }, [isStaff, statusFilter]);
 
   useEffect(() => {
     loadAdmin();
   }, [loadAdmin]);
 
-  if (!user || !['admin', 'owner'].includes(user.role)) {
+  if (!isStaff) {
     return (
       <div className="max-w-xl mx-auto px-4 py-16 text-center">
-        <div className="glass-card rounded-3xl p-8 space-y-3 border border-rose-500/30">
+        <div className="glass-card rounded-2xl p-8 space-y-3 border border-rose-500/30">
           <Shield className="w-12 h-12 text-rose-400 mx-auto" />
-          <h1 className="text-2xl font-bold text-white">Admin Access Only</h1>
-          <p className="text-sm text-slate-400">
-            You need administrator privileges to access the moderation queue.
+          <h1 className="text-2xl font-bold text-white">Owner &amp; Admin Access Only</h1>
+          <p className="text-sm text-zinc-400">
+            You need Owner or Administrator privileges to access the control panel.
           </p>
         </div>
       </div>
@@ -105,176 +128,611 @@ export default function AdminPage() {
     }
   };
 
+  const handleModSubmit = async (e) => {
+    e.preventDefault();
+    if (!modTarget) return;
+    try {
+      const durationMinutes =
+        modTarget.action === 'ban' && modPermanent
+          ? 0
+          : Number(modMinutes) || 60;
+      await api.moderateUser(modTarget.user.id, {
+        action: modTarget.action,
+        durationMinutes,
+        reason: modReason
+      });
+      addToast(
+        `Applied ${modTarget.action} to ${modTarget.user.global_name || modTarget.user.username}`,
+        'success'
+      );
+      setModTarget(null);
+      setModReason('');
+      loadAdmin();
+    } catch (err) {
+      addToast(err.message, 'error');
+    }
+  };
+
+  const handleUnban = async (targetUser) => {
+    try {
+      await api.moderateUser(targetUser.id, { action: 'unban' });
+      addToast(`Cleared restriction for ${targetUser.global_name || targetUser.username}`, 'success');
+      loadAdmin();
+    } catch (err) {
+      addToast(err.message, 'error');
+    }
+  };
+
+  const handleToggleRole = async (targetUser) => {
+    const nextRole = targetUser.role === 'admin' ? 'user' : 'admin';
+    try {
+      await api.setUserRole(targetUser.id, nextRole);
+      addToast(`Updated ${targetUser.username} to ${nextRole}`, 'success');
+      loadAdmin();
+    } catch (err) {
+      addToast(err.message, 'error');
+    }
+  };
+
+  const handleResolveReport = async (id, action) => {
+    try {
+      await api.resolveReport(id, action);
+      addToast(action === 'delete_listing' ? 'Listing deleted & report resolved' : 'Report dismissed', 'info');
+      loadAdmin();
+    } catch (err) {
+      addToast(err.message, 'error');
+    }
+  };
+
+  const filteredUsers = usersList.filter((u) => {
+    if (!userSearch.trim()) return true;
+    const q = userSearch.trim().toLowerCase();
+    return `${u.username} ${u.global_name || ''} ${u.id} ${u.role}`.toLowerCase().includes(q);
+  });
+
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-10 space-y-8 animate-fade-up">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-extrabold text-white flex items-center gap-2.5">
-            <Shield className="w-7 h-7 text-amber-400" />
-            Admin Moderation Panel
+          <h1 className="text-2xl sm:text-3xl font-bold text-white flex items-center gap-2.5">
+            {user.role === 'owner' ? (
+              <Crown className="w-7 h-7 text-amber-400" />
+            ) : (
+              <Shield className="w-7 h-7 text-purple-400" />
+            )}
+            {user.role === 'owner' ? 'Owner Control Center' : 'Admin Moderation Panel'}
           </h1>
-          <p className="text-sm text-slate-400 mt-1">
-            Review submissions, manage featured spotlights, and monitor network stats.
+          <p className="text-xs sm:text-sm text-zinc-400 mt-1">
+            Monitor live server &amp; site traffic, manage users (ban, timeout, kick), listings, and reports.
           </p>
         </div>
       </div>
 
-      {/* Stats Grid */}
+      {/* Live Telemetry & Stats Grid */}
       {stats && (
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="glass-card rounded-2xl p-5">
-            <div className="flex items-center justify-between text-xs text-slate-400">
-              <span>Pending Review</span>
-              <Clock className="w-4 h-4 text-amber-400" />
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5">
+          <div className="glass-card rounded-xl p-4">
+            <div className="flex items-center justify-between text-[11px] text-zinc-400">
+              <span>Online Now</span>
+              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
             </div>
-            <div className="text-2xl font-extrabold text-white mt-2">{stats.pending}</div>
-          </div>
-          <div className="glass-card rounded-2xl p-5">
-            <div className="flex items-center justify-between text-xs text-slate-400">
-              <span>Approved Listings</span>
-              <Layers className="w-4 h-4 text-emerald-400" />
+            <div className="text-2xl font-bold font-mono text-white mt-1.5 tabular-nums">
+              {stats.activeNow}
             </div>
-            <div className="text-2xl font-extrabold text-white mt-2">{stats.approved}</div>
+            <div className="text-[10px] text-zinc-500 mt-0.5 tabular-nums">
+              {stats.activeToday} active (24h)
+            </div>
           </div>
-          <div className="glass-card rounded-2xl p-5">
-            <div className="flex items-center justify-between text-xs text-slate-400">
+
+          <div className="glass-card rounded-xl p-4">
+            <div className="flex items-center justify-between text-[11px] text-zinc-400">
+              <span>Total Users</span>
+              <Users className="w-3.5 h-3.5 text-purple-400" />
+            </div>
+            <div className="text-2xl font-bold font-mono text-white mt-1.5 tabular-nums">
+              {stats.users}
+            </div>
+            <div className="text-[10px] text-rose-400/90 mt-0.5 tabular-nums">
+              {stats.bannedCount} restricted
+            </div>
+          </div>
+
+          <div className="glass-card rounded-xl p-4">
+            <div className="flex items-center justify-between text-[11px] text-zinc-400">
+              <span>Listings</span>
+              <Layers className="w-3.5 h-3.5 text-fuchsia-400" />
+            </div>
+            <div className="text-2xl font-bold font-mono text-white mt-1.5 tabular-nums">
+              {stats.approved}
+            </div>
+            <div className="text-[10px] text-zinc-500 mt-0.5 tabular-nums">
+              {stats.botsCount} bots • {stats.serversCount} servers
+            </div>
+          </div>
+
+          <div className="glass-card rounded-xl p-4">
+            <div className="flex items-center justify-between text-[11px] text-zinc-400">
+              <span>Total Views</span>
+              <Eye className="w-3.5 h-3.5 text-violet-400" />
+            </div>
+            <div className="text-2xl font-bold font-mono text-white mt-1.5 tabular-nums">
+              {(stats.views || 0).toLocaleString()}
+            </div>
+          </div>
+
+          <div className="glass-card rounded-xl p-4">
+            <div className="flex items-center justify-between text-[11px] text-zinc-400">
               <span>Total Upvotes</span>
-              <ChevronUp className="w-4 h-4 text-violet-400" />
+              <ChevronUp className="w-3.5 h-3.5 text-purple-400" />
             </div>
-            <div className="text-2xl font-extrabold text-white mt-2">
+            <div className="text-2xl font-bold font-mono text-white mt-1.5 tabular-nums">
               {stats.votes.toLocaleString()}
             </div>
           </div>
-          <div className="glass-card rounded-2xl p-5">
-            <div className="flex items-center justify-between text-xs text-slate-400">
-              <span>Registered Users</span>
-              <Users className="w-4 h-4 text-sky-400" />
+
+          <div className="glass-card rounded-xl p-4">
+            <div className="flex items-center justify-between text-[11px] text-zinc-400">
+              <span>Open Reports</span>
+              <Flag className="w-3.5 h-3.5 text-amber-400" />
             </div>
-            <div className="text-2xl font-extrabold text-white mt-2">{stats.users}</div>
+            <div className="text-2xl font-bold font-mono text-white mt-1.5 tabular-nums">
+              {stats.openReports || 0}
+            </div>
           </div>
         </div>
       )}
 
-      {/* Filter Tabs */}
-      <div className="flex flex-wrap gap-2">
-        {['pending', 'approved', 'rejected', 'all'].map((s) => (
-          <button
-            key={s}
-            onClick={() => setStatusFilter(s)}
-            className={`px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider transition ${
-              statusFilter === s
-                ? 'nova-gradient-btn text-white'
-                : 'bg-white/5 hover:bg-white/10 text-slate-300 border border-white/10'
-            }`}
-          >
-            {s}
-          </button>
-        ))}
+      {/* Main Section Tabs */}
+      <div className="flex flex-wrap items-center gap-2 border-b border-white/[0.08] pb-3">
+        <button
+          onClick={() => setSection('users')}
+          className={`px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition ${
+            section === 'users'
+              ? 'nova-gradient-btn text-white'
+              : 'bg-white/[0.04] hover:bg-white/[0.08] text-zinc-300 border border-white/[0.08]'
+          }`}
+        >
+          <Users className="w-3.5 h-3.5" />
+          Users &amp; Moderation ({usersList.length})
+        </button>
+        <button
+          onClick={() => setSection('listings')}
+          className={`px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition ${
+            section === 'listings'
+              ? 'nova-gradient-btn text-white'
+              : 'bg-white/[0.04] hover:bg-white/[0.08] text-zinc-300 border border-white/[0.08]'
+          }`}
+        >
+          <Layers className="w-3.5 h-3.5" />
+          Listings ({listings.length})
+        </button>
+        <button
+          onClick={() => setSection('reports')}
+          className={`px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition ${
+            section === 'reports'
+              ? 'nova-gradient-btn text-white'
+              : 'bg-white/[0.04] hover:bg-white/[0.08] text-zinc-300 border border-white/[0.08]'
+          }`}
+        >
+          <Flag className="w-3.5 h-3.5" />
+          Reports ({reports.filter((r) => r.status === 'open').length} open)
+        </button>
       </div>
 
-      {/* Moderation List */}
-      {loading ? (
-        <div className="h-64 glass rounded-2xl animate-pulse" />
-      ) : listings.length === 0 ? (
-        <div className="glass rounded-2xl p-10 text-center border border-white/10">
-          <p className="text-white font-bold">No listings in "{statusFilter}"</p>
+      {/* SECTION: USERS & MODERATION */}
+      {section === 'users' && (
+        <div className="space-y-4">
+          <div className="relative max-w-md">
+            <Search className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={userSearch}
+              onChange={(e) => setUserSearch(e.target.value)}
+              placeholder="Search users by name, ID, or role..."
+              className="w-full pl-10 pr-4 py-2 rounded-xl bg-[#0b0d13] border border-white/[0.08] text-sm text-white placeholder-zinc-500"
+            />
+          </div>
+
+          <div className="space-y-3">
+            {filteredUsers.map((u) => (
+              <div
+                key={u.id}
+                className="surface-panel rounded-2xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+              >
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <img
+                    src={u.avatar}
+                    alt={u.username}
+                    className="w-11 h-11 rounded-xl object-cover bg-zinc-900 shrink-0"
+                  />
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-sm font-bold text-white truncate">
+                        {u.global_name || u.username}
+                      </span>
+                      <span
+                        className={`text-[10px] font-mono uppercase font-semibold px-2 py-0.5 rounded border ${
+                          u.role === 'owner'
+                            ? 'bg-amber-500/15 text-amber-300 border-amber-400/30'
+                            : u.role === 'admin'
+                            ? 'bg-purple-500/15 text-purple-300 border-purple-400/30'
+                            : 'bg-white/[0.05] text-zinc-400 border-white/10'
+                        }`}
+                      >
+                        {u.role}
+                      </span>
+                      {u.ban_type && (
+                        <span className="text-[10px] font-mono uppercase font-semibold px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/35">
+                          {u.ban_type}
+                          {u.banned_until
+                            ? ` until ${new Date(u.banned_until).toLocaleString()}`
+                            : ' (permanent)'}
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-[11px] font-mono text-zinc-500 mt-0.5 flex flex-wrap items-center gap-2">
+                      <span>@{u.username}</span>
+                      <span>•</span>
+                      <span>ID: {u.id}</span>
+                      <span>•</span>
+                      <span>{u.guilds_count} servers</span>
+                      {u.last_seen_at && (
+                        <>
+                          <span>•</span>
+                          <span className="inline-flex items-center gap-1">
+                            <Activity className="w-3 h-3 text-emerald-400" />
+                            Seen {new Date(u.last_seen_at).toLocaleString()}
+                          </span>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {u.id !== user.id && u.role !== 'owner' && (
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    {user.role === 'owner' && (
+                      <button
+                        onClick={() => handleToggleRole(u)}
+                        className="px-3 py-1.5 rounded-lg bg-white/[0.05] hover:bg-purple-500/20 border border-white/10 text-xs font-medium text-purple-300 transition"
+                      >
+                        {u.role === 'admin' ? 'Remove Admin' : 'Make Admin'}
+                      </button>
+                    )}
+
+                    {u.ban_type ? (
+                      <button
+                        onClick={() => handleUnban(u)}
+                        className="px-3 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-xs font-semibold text-emerald-300 transition"
+                      >
+                        Unban / Clear
+                      </button>
+                    ) : (
+                      <>
+                        <button
+                          onClick={() => {
+                            setModTarget({ user: u, action: 'timeout' });
+                            setModMinutes('60');
+                            setModPermanent(false);
+                            setModReason('');
+                          }}
+                          className="px-3 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-xs font-semibold text-amber-300 flex items-center gap-1 transition"
+                        >
+                          <Clock className="w-3.5 h-3.5" />
+                          Timeout
+                        </button>
+                        <button
+                          onClick={() => {
+                            setModTarget({ user: u, action: 'kick' });
+                            setModReason('');
+                          }}
+                          className="px-3 py-1.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-xs font-semibold text-zinc-200 flex items-center gap-1 transition"
+                        >
+                          <UserX className="w-3.5 h-3.5" />
+                          Kick
+                        </button>
+                        <button
+                          onClick={() => {
+                            setModTarget({ user: u, action: 'ban' });
+                            setModMinutes('1440');
+                            setModPermanent(false);
+                            setModReason('');
+                          }}
+                          className="px-3 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/35 text-xs font-semibold text-rose-300 flex items-center gap-1 transition"
+                        >
+                          <Ban className="w-3.5 h-3.5" />
+                          Ban
+                        </button>
+                      </>
+                    )}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
         </div>
-      ) : (
-        <div className="space-y-3">
-          {listings.map((item) => (
-            <div
-              key={item.id}
-              className="glass rounded-2xl p-5 border border-white/10 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
-            >
-              <div className="flex items-start gap-4 min-w-0">
-                <img
-                  src={item.icon_url}
-                  alt={item.name}
-                  className="w-14 h-14 rounded-2xl object-cover bg-slate-900 shrink-0"
-                />
-                <div className="min-w-0 space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Link
-                      to={`/listing/${item.slug}`}
-                      className="text-base font-bold text-white hover:text-violet-300"
+      )}
+
+      {/* SECTION: LISTINGS */}
+      {section === 'listings' && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap gap-2">
+            {['all', 'pending', 'approved', 'rejected'].map((s) => (
+              <button
+                key={s}
+                onClick={() => setStatusFilter(s)}
+                className={`px-4 py-1.5 rounded-xl text-xs font-semibold uppercase tracking-wider transition ${
+                  statusFilter === s
+                    ? 'nova-gradient-btn text-white'
+                    : 'bg-white/[0.04] hover:bg-white/[0.08] text-zinc-300 border border-white/[0.08]'
+                }`}
+              >
+                {s}
+              </button>
+            ))}
+          </div>
+
+          {loading ? (
+            <div className="h-64 glass-card rounded-2xl animate-pulse" />
+          ) : listings.length === 0 ? (
+            <div className="surface-panel rounded-2xl p-10 text-center">
+              <p className="text-white font-bold">No listings in "{statusFilter}"</p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {listings.map((item) => (
+                <div
+                  key={item.id}
+                  className="surface-panel rounded-2xl p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+                >
+                  <div className="flex items-start gap-4 min-w-0">
+                    <img
+                      src={item.icon_url}
+                      alt={item.name}
+                      className="w-12 h-12 rounded-xl object-cover bg-zinc-900 shrink-0"
+                    />
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Link
+                          to={`/listing/${item.slug}`}
+                          className="text-base font-bold text-white hover:text-purple-300"
+                        >
+                          {item.name}
+                        </Link>
+                        <span className="text-[10px] uppercase font-mono px-2 py-0.5 rounded bg-white/10 text-zinc-300">
+                          {item.type}
+                        </span>
+                        <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-purple-500/20 text-purple-300">
+                          {item.category}
+                        </span>
+                        <span
+                          className={`text-[10px] uppercase font-semibold px-2 py-0.5 rounded ${
+                            item.status === 'approved'
+                              ? 'bg-emerald-500/20 text-emerald-300'
+                              : item.status === 'pending'
+                              ? 'bg-amber-500/20 text-amber-300'
+                              : 'bg-rose-500/20 text-rose-300'
+                          }`}
+                        >
+                          {item.status}
+                        </span>
+                      </div>
+                      <p className="text-xs text-zinc-300 line-clamp-2">{item.tagline}</p>
+                      <p className="text-[11px] text-zinc-500">
+                        By {item.owner_global_name || item.owner_username} • {item.views_count || 0} views •{' '}
+                        {item.votes_count || 0} votes
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    {item.status !== 'approved' && (
+                      <button
+                        onClick={() => handleApprove(item.id, item.name)}
+                        className="px-3 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-200 text-xs font-semibold flex items-center gap-1 transition"
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5" /> Approve
+                      </button>
+                    )}
+                    {item.status !== 'rejected' && (
+                      <button
+                        onClick={() => {
+                          setRejectTarget(item);
+                          setRejectReason('');
+                        }}
+                        className="px-3 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-200 text-xs font-semibold flex items-center gap-1 transition"
+                      >
+                        <XCircle className="w-3.5 h-3.5" /> Reject
+                      </button>
+                    )}
+                    {item.status === 'approved' && (
+                      <button
+                        onClick={() => handleToggleFeature(item.id)}
+                        className={`px-3 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1 transition ${
+                          item.featured
+                            ? 'bg-amber-500/25 border-amber-400/50 text-amber-200'
+                            : 'bg-white/[0.05] hover:bg-white/[0.1] border-white/10 text-zinc-300'
+                        }`}
+                      >
+                        <Sparkles className="w-3.5 h-3.5" />
+                        {item.featured ? 'Featured' : 'Feature'}
+                      </button>
+                    )}
+                    <button
+                      onClick={() => handleDelete(item.id, item.name)}
+                      className="p-2 rounded-lg bg-white/[0.05] hover:bg-rose-500/20 border border-white/10 text-zinc-400 hover:text-rose-300 transition"
+                      title="Delete"
                     >
-                      {item.name}
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* SECTION: REPORTS */}
+      {section === 'reports' && (
+        <div className="space-y-3">
+          {reports.length === 0 ? (
+            <div className="surface-panel rounded-2xl p-10 text-center text-sm text-zinc-400">
+              No reports submitted yet.
+            </div>
+          ) : (
+            reports.map((r) => (
+              <div
+                key={r.id}
+                className="surface-panel rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+              >
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2">
+                    <Link
+                      to={`/listing/${r.listing_slug}`}
+                      className="text-sm font-bold text-white hover:text-purple-300"
+                    >
+                      {r.listing_name}
                     </Link>
-                    <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded-full bg-white/10 text-slate-300">
-                      {item.type}
-                    </span>
-                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-violet-500/20 text-violet-300">
-                      {item.category}
-                    </span>
                     <span
-                      className={`text-[10px] uppercase font-bold px-2 py-0.5 rounded-full ${
-                        item.status === 'approved'
-                          ? 'bg-emerald-500/20 text-emerald-300'
-                          : item.status === 'pending'
-                          ? 'bg-amber-500/20 text-amber-300'
-                          : 'bg-rose-500/20 text-rose-300'
+                      className={`text-[10px] font-mono uppercase px-2 py-0.5 rounded ${
+                        r.status === 'open'
+                          ? 'bg-rose-500/20 text-rose-300'
+                          : 'bg-emerald-500/15 text-emerald-300'
                       }`}
                     >
-                      {item.status}
+                      {r.status}
                     </span>
                   </div>
-                  <p className="text-xs text-slate-300 line-clamp-2">{item.tagline}</p>
-                  <p className="text-[11px] text-slate-500">
-                    Submitted by {item.owner_global_name || item.owner_username} •{' '}
-                    {new Date(item.created_at).toLocaleString()}
+                  <p className="text-xs text-zinc-300">{r.reason}</p>
+                  <p className="text-[11px] text-zinc-500">
+                    Reported by {r.reporter_global_name || r.reporter_username} •{' '}
+                    {new Date(r.created_at).toLocaleString()}
                   </p>
                 </div>
-              </div>
 
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
-                {item.status !== 'approved' && (
-                  <button
-                    onClick={() => handleApprove(item.id, item.name)}
-                    className="px-3.5 py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-200 text-xs font-bold flex items-center gap-1.5 transition"
-                  >
-                    <CheckCircle2 className="w-4 h-4" /> Approve
-                  </button>
+                {r.status === 'open' && (
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      onClick={() => handleResolveReport(r.id, 'dismiss')}
+                      className="px-3 py-1.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-xs font-semibold text-zinc-200"
+                    >
+                      Dismiss
+                    </button>
+                    <button
+                      onClick={() => handleResolveReport(r.id, 'delete_listing')}
+                      className="px-3 py-1.5 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 text-xs font-semibold text-rose-200"
+                    >
+                      Delete Listing
+                    </button>
+                  </div>
                 )}
-                {item.status !== 'rejected' && (
-                  <button
-                    onClick={() => {
-                      setRejectTarget(item);
-                      setRejectReason('');
-                    }}
-                    className="px-3.5 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-200 text-xs font-bold flex items-center gap-1.5 transition"
-                  >
-                    <XCircle className="w-4 h-4" /> Reject
-                  </button>
-                )}
-                {item.status === 'approved' && (
-                  <button
-                    onClick={() => handleToggleFeature(item.id)}
-                    className={`px-3.5 py-2 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition ${
-                      item.featured
-                        ? 'bg-amber-500/25 border-amber-400/50 text-amber-200'
-                        : 'bg-white/5 hover:bg-white/10 border-white/10 text-slate-300'
-                    }`}
-                  >
-                    <Sparkles className="w-4 h-4" />
-                    {item.featured ? 'Featured' : 'Feature'}
-                  </button>
-                )}
-                <button
-                  onClick={() => handleDelete(item.id, item.name)}
-                  className="p-2 rounded-xl bg-white/5 hover:bg-rose-500/20 border border-white/10 text-slate-400 hover:text-rose-300 transition"
-                  title="Delete"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
               </div>
+            ))
+          )}
+        </div>
+      )}
+
+      {/* Moderate User Modal (Ban / Timeout / Kick) */}
+      {modTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+          <form
+            onSubmit={handleModSubmit}
+            className="glass-card rounded-2xl p-6 max-w-md w-full space-y-4"
+          >
+            <h3 className="text-lg font-bold text-white capitalize">
+              {modTarget.action} {modTarget.user.global_name || modTarget.user.username}
+            </h3>
+
+            {modTarget.action !== 'kick' && (
+              <div className="space-y-2">
+                <label className="block text-xs font-semibold text-zinc-300">Duration</label>
+                <div className="flex flex-wrap gap-2">
+                  {[
+                    { label: '10m', mins: '10' },
+                    { label: '1h', mins: '60' },
+                    { label: '24h', mins: '1440' },
+                    { label: '7d', mins: '10080' }
+                  ].map((p) => (
+                    <button
+                      type="button"
+                      key={p.label}
+                      onClick={() => {
+                        setModMinutes(p.mins);
+                        setModPermanent(false);
+                      }}
+                      className={`px-3 py-1 rounded-lg text-xs font-mono border transition ${
+                        !modPermanent && modMinutes === p.mins
+                          ? 'bg-purple-500/25 border-purple-400 text-white'
+                          : 'bg-white/[0.04] border-white/10 text-zinc-400'
+                      }`}
+                    >
+                      {p.label}
+                    </button>
+                  ))}
+                  {modTarget.action === 'ban' && (
+                    <button
+                      type="button"
+                      onClick={() => setModPermanent(true)}
+                      className={`px-3 py-1 rounded-lg text-xs font-mono border transition ${
+                        modPermanent
+                          ? 'bg-rose-500/25 border-rose-400 text-white'
+                          : 'bg-white/[0.04] border-white/10 text-zinc-400'
+                      }`}
+                    >
+                      Permanent
+                    </button>
+                  )}
+                </div>
+
+                {!modPermanent && (
+                  <div className="flex items-center gap-2 pt-1">
+                    <input
+                      type="number"
+                      min="1"
+                      value={modMinutes}
+                      onChange={(e) => setModMinutes(e.target.value)}
+                      className="w-28 rounded-lg bg-[#07040F] border border-white/15 px-3 py-1.5 text-xs text-white"
+                    />
+                    <span className="text-xs text-zinc-400">minutes</span>
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div>
+              <label className="block text-xs font-semibold text-zinc-300 mb-1.5">Reason</label>
+              <textarea
+                rows={3}
+                value={modReason}
+                onChange={(e) => setModReason(e.target.value)}
+                placeholder="Reason shown to the user..."
+                className="w-full rounded-xl bg-[#07040F] border border-white/15 p-3 text-sm text-white"
+              />
             </div>
-          ))}
+
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setModTarget(null)}
+                className="px-4 py-2 rounded-xl bg-white/[0.05] text-xs font-semibold text-zinc-300"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-xs font-bold text-white capitalize"
+              >
+                Confirm {modTarget.action}
+              </button>
+            </div>
+          </form>
         </div>
       )}
 
       {/* Reject Reason Modal */}
       {rejectTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
           <form
             onSubmit={handleRejectSubmit}
             className="glass-card rounded-2xl p-6 max-w-md w-full space-y-4 border border-rose-500/30"
@@ -285,14 +743,14 @@ export default function AdminPage() {
               rows={3}
               value={rejectReason}
               onChange={(e) => setRejectReason(e.target.value)}
-              placeholder="Explain why this submission was rejected (sent to the owner)..."
-              className="w-full rounded-xl bg-[#080b16] border border-white/15 p-3 text-sm text-white focus:outline-none focus:border-rose-400"
+              placeholder="Explain why this submission was rejected..."
+              className="w-full rounded-xl bg-[#07040F] border border-white/15 p-3 text-sm text-white"
             />
             <div className="flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setRejectTarget(null)}
-                className="px-4 py-2 rounded-xl bg-white/5 text-xs font-semibold text-slate-300"
+                className="px-4 py-2 rounded-xl bg-white/[0.05] text-xs font-semibold text-zinc-300"
               >
                 Cancel
               </button>

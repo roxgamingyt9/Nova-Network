@@ -1,5 +1,5 @@
 const jwt = require('jsonwebtoken');
-const { queryOne } = require('../db');
+const { queryOne, execute } = require('../db');
 
 const JWT_SECRET = process.env.JWT_SECRET || 'nova_network_dev_secret_key_2026';
 
@@ -11,6 +11,32 @@ function signToken(user) {
   );
 }
 
+function getBanStatus(user) {
+  if (!user || !user.ban_type) return null;
+  if (user.ban_type === 'kick') {
+    return {
+      ban_type: 'kick',
+      ban_reason: user.ban_reason || 'Removed from session by staff.',
+      banned_until: null
+    };
+  }
+  if (user.banned_until) {
+    const untilMs = new Date(user.banned_until).getTime();
+    if (!Number.isNaN(untilMs) && untilMs <= Date.now()) {
+      execute(
+        'UPDATE users SET ban_type = NULL, ban_reason = NULL, banned_until = NULL WHERE id = ?',
+        [user.id]
+      );
+      return null;
+    }
+  }
+  return {
+    ban_type: user.ban_type,
+    ban_reason: user.ban_reason || 'Violation of NOVA NETWORK Terms.',
+    banned_until: user.banned_until || null
+  };
+}
+
 function getUserFromRequest(req) {
   const token = req.cookies?.nova_token;
   if (!token) return null;
@@ -18,9 +44,18 @@ function getUserFromRequest(req) {
     const decoded = jwt.verify(token, JWT_SECRET);
     const user = queryOne('SELECT * FROM users WHERE id = ?', [decoded.id]);
     if (!user) return null;
+
+    const nowMs = Date.now();
+    const lastMs = user.last_seen_at ? new Date(user.last_seen_at).getTime() : 0;
+    if (!lastMs || nowMs - lastMs > 60 * 1000) {
+      execute('UPDATE users SET last_seen_at = ? WHERE id = ?', [new Date(nowMs).toISOString(), user.id]);
+    }
+
+    const _ban = getBanStatus(user);
     return {
       ...user,
-      guilds: JSON.parse(user.guilds_json || '[]')
+      guilds: JSON.parse(user.guilds_json || '[]'),
+      _ban
     };
   } catch {
     return null;
@@ -37,6 +72,13 @@ function requireAuth(req, res, next) {
   if (!user) {
     return res.status(401).json({ error: 'Authentication required. Please log in with Discord.' });
   }
+  if (user._ban) {
+    return res.status(403).json({
+      error: user._ban.ban_type === 'timeout' ? 'You are currently timed out.' : 'You are banned.',
+      banned: true,
+      ban: user._ban
+    });
+  }
   req.user = user;
   next();
 }
@@ -45,6 +87,9 @@ function requireAdmin(req, res, next) {
   const user = getUserFromRequest(req);
   if (!user) {
     return res.status(401).json({ error: 'Authentication required.' });
+  }
+  if (user._ban) {
+    return res.status(403).json({ error: 'Account restricted.', banned: true, ban: user._ban });
   }
   if (!['admin', 'owner'].includes(user.role)) {
     return res.status(403).json({ error: 'Admin or Owner privileges required.' });
@@ -55,6 +100,7 @@ function requireAdmin(req, res, next) {
 
 module.exports = {
   signToken,
+  getBanStatus,
   optionalAuth,
   requireAuth,
   requireAdmin

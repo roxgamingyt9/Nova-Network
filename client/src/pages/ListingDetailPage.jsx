@@ -10,7 +10,10 @@ import {
   Server,
   Globe,
   ArrowLeft,
-  Sparkles
+  Sparkles,
+  Share2,
+  Flag,
+  Eye
 } from 'lucide-react';
 import { api } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
@@ -29,6 +32,8 @@ export default function ListingDetailPage() {
   const [rating, setRating] = useState(5);
   const [comment, setComment] = useState('');
   const [submittingReview, setSubmittingReview] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
+  const [reportReason, setReportReason] = useState('');
 
   const loadListing = useCallback(async () => {
     try {
@@ -52,8 +57,35 @@ export default function ListingDetailPage() {
     if (!user) return setLoginModalOpen(true);
     try {
       const res = await api.voteListing(listing.id);
-      setListing((prev) => ({ ...prev, votes_count: res.votes_count, hasVoted: true }));
+      setListing((prev) => ({
+        ...prev,
+        votes_count: res.votes_count,
+        hasVoted: true,
+        vote_next_at: res.vote_next_at
+      }));
       addToast(`Upvoted ${listing.name}!`, 'success');
+    } catch (err) {
+      addToast(err.message, 'error');
+    }
+  };
+
+  const handleShare = async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      addToast('Listing link copied to clipboard!', 'success');
+    } catch {
+      addToast('Copy the URL from your browser bar.', 'info');
+    }
+  };
+
+  const handleReportSubmit = async (e) => {
+    e.preventDefault();
+    if (!user) return setLoginModalOpen(true);
+    try {
+      await api.reportListing(listing.id, reportReason);
+      addToast('Report sent to NOVA NETWORK moderation team.', 'success');
+      setReportOpen(false);
+      setReportReason('');
     } catch (err) {
       addToast(err.message, 'error');
     }
@@ -189,7 +221,23 @@ export default function ListingDetailPage() {
                 }`}
               >
                 <ChevronUp className="w-4 h-4 text-violet-400" />
-                Upvote ({listing.votes_count.toLocaleString()})
+                {listing.hasVoted ? 'Voted' : 'Upvote'} ({listing.votes_count.toLocaleString()})
+              </button>
+
+              <button
+                onClick={handleShare}
+                title="Copy share link"
+                className="p-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 transition"
+              >
+                <Share2 className="w-4 h-4" />
+              </button>
+
+              <button
+                onClick={() => (user ? setReportOpen(true) : setLoginModalOpen(true))}
+                title="Report listing"
+                className="p-2.5 rounded-xl bg-white/5 hover:bg-rose-500/15 border border-white/10 hover:border-rose-500/30 text-slate-300 hover:text-rose-300 transition"
+              >
+                <Flag className="w-4 h-4" />
               </button>
 
               {(listing.invite_url || listing.website_url) && (
@@ -373,6 +421,22 @@ export default function ListingDetailPage() {
                   <span className="font-semibold">{listing.member_count.toLocaleString()}</span>
                 </div>
               )}
+              {listing.online_count > 0 && (
+                <div className="flex items-center justify-between text-slate-300">
+                  <span className="text-slate-400 flex items-center gap-1">
+                    <span className="w-2 h-2 rounded-full bg-emerald-400" /> Online Now
+                  </span>
+                  <span className="font-semibold text-emerald-300">
+                    {listing.online_count.toLocaleString()}
+                  </span>
+                </div>
+              )}
+              <div className="flex items-center justify-between text-slate-300">
+                <span className="text-slate-400 flex items-center gap-1">
+                  <Eye className="w-3.5 h-3.5" /> Views
+                </span>
+                <span className="font-semibold">{(listing.views_count || 0).toLocaleString()}</span>
+              </div>
               {listing.website_url && (
                 <div className="flex items-center justify-between text-slate-300">
                   <span className="text-slate-400 flex items-center gap-1">
@@ -405,6 +469,40 @@ export default function ListingDetailPage() {
           </div>
         </div>
       </div>
+
+      {reportOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+          <form
+            onSubmit={handleReportSubmit}
+            className="glass-card rounded-2xl p-6 max-w-md w-full space-y-4 border border-rose-500/30"
+          >
+            <h3 className="text-lg font-bold text-white">Report "{listing.name}"</h3>
+            <textarea
+              required
+              rows={3}
+              value={reportReason}
+              onChange={(e) => setReportReason(e.target.value)}
+              placeholder="Tell our Owner/Admin team what's wrong with this listing..."
+              className="w-full rounded-xl bg-[#07040F] border border-white/15 p-3 text-sm text-white"
+            />
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setReportOpen(false)}
+                className="px-4 py-2 rounded-xl bg-white/[0.05] text-xs font-semibold text-zinc-300"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-xs font-bold text-white"
+              >
+                Submit Report
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

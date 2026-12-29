@@ -35,6 +35,12 @@ export const api = {
   getFavorites: () => request('/api/listings/favorites'),
   createListing: (payload) =>
     request('/api/listings', { method: 'POST', body: JSON.stringify(payload) }),
+  updateListing: (id, payload) =>
+    request(`/api/listings/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
+  syncListingInvite: (id) =>
+    request(`/api/listings/${id}/sync-invite`, { method: 'POST' }),
+  reportListing: (id, reason) =>
+    request(`/api/listings/${id}/report`, { method: 'POST', body: JSON.stringify({ reason }) }),
   deleteListing: (id) => request(`/api/listings/${id}`, { method: 'DELETE' }),
   voteListing: (id) => request(`/api/listings/${id}/vote`, { method: 'POST' }),
   favoriteListing: (id) => request(`/api/listings/${id}/favorite`, { method: 'POST' }),
@@ -54,5 +60,13 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ reason })
     }),
-  toggleFeatureListing: (id) => request(`/api/admin/listings/${id}/feature`, { method: 'POST' })
+  toggleFeatureListing: (id) => request(`/api/admin/listings/${id}/feature`, { method: 'POST' }),
+  getAdminUsers: () => request('/api/admin/users'),
+  moderateUser: (id, payload) =>
+    request(`/api/admin/users/${id}/moderate`, { method: 'POST', body: JSON.stringify(payload) }),
+  setUserRole: (id, role) =>
+    request(`/api/admin/users/${id}/role`, { method: 'POST', body: JSON.stringify({ role }) }),
+  getAdminReports: () => request('/api/admin/reports'),
+  resolveReport: (id, action = 'dismiss') =>
+    request(`/api/admin/reports/${id}/resolve`, { method: 'POST', body: JSON.stringify({ action }) })
 };

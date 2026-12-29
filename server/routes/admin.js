@@ -1,6 +1,6 @@
 const express = require('express');
 const { queryAll, queryOne, execute } = require('../db');
-const { requireAdmin } = require('../middleware/auth');
+const { requireAdmin, getBanStatus } = require('../middleware/auth');
 
 const router = express.Router();
 
@@ -13,9 +13,170 @@ router.get('/stats', (req, res) => {
   const approved = queryOne("SELECT COUNT(*) AS count FROM listings WHERE status = 'approved'")?.count || 0;
   const rejected = queryOne("SELECT COUNT(*) AS count FROM listings WHERE status = 'rejected'")?.count || 0;
   const votes = queryOne('SELECT COALESCE(SUM(votes_count), 0) AS total FROM listings')?.total || 0;
+  const views = queryOne('SELECT COALESCE(SUM(views_count), 0) AS total FROM listings')?.total || 0;
   const reviews = queryOne('SELECT COUNT(*) AS count FROM reviews')?.count || 0;
+  const openReports = queryOne("SELECT COUNT(*) AS count FROM reports WHERE status = 'open'")?.count || 0;
 
-  res.json({ users, total, pending, approved, rejected, votes, reviews });
+  const fiveMinsAgo = new Date(Date.now() - 5 * 60 * 1000).toISOString();
+  const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+  const activeNow = queryOne('SELECT COUNT(*) AS count FROM users WHERE last_seen_at > ?', [fiveMinsAgo])?.count || 0;
+  const activeToday = queryOne('SELECT COUNT(*) AS count FROM users WHERE last_seen_at > ?', [oneDayAgo])?.count || 0;
+  const bannedCount = queryOne("SELECT COUNT(*) AS count FROM users WHERE ban_type IN ('ban', 'timeout')")?.count || 0;
+  const botsCount = queryOne("SELECT COUNT(*) AS count FROM listings WHERE type = 'bot'")?.count || 0;
+  const serversCount = queryOne("SELECT COUNT(*) AS count FROM listings WHERE type = 'server'")?.count || 0;
+
+  res.json({
+    users,
+    total,
+    pending,
+    approved,
+    rejected,
+    votes,
+    views,
+    reviews,
+    openReports,
+    activeNow,
+    activeToday,
+    bannedCount,
+    botsCount,
+    serversCount
+  });
+});
+
+router.get('/users', (req, res) => {
+  const rows = queryAll(
+    `SELECT id, username, global_name, avatar, role, guilds_json, ban_type, ban_reason, banned_until, last_seen_at, created_at
+     FROM users
+     ORDER BY CASE role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END, COALESCE(last_seen_at, created_at) DESC`
+  );
+
+  const users = rows.map((u) => {
+    const guilds = JSON.parse(u.guilds_json || '[]');
+    const activeBan = getBanStatus(u);
+    return {
+      id: u.id,
+      username: u.username,
+      global_name: u.global_name,
+      avatar: u.avatar,
+      role: u.role,
+      guilds_count: guilds.length,
+      ban_type: activeBan ? activeBan.ban_type : null,
+      ban_reason: activeBan ? activeBan.ban_reason : null,
+      banned_until: activeBan ? activeBan.banned_until : null,
+      last_seen_at: u.last_seen_at,
+      created_at: u.created_at
+    };
+  });
+
+  res.json({ users });
+});
+
+router.post('/users/:id/moderate', (req, res) => {
+  const target = queryOne('SELECT * FROM users WHERE id = ?', [req.params.id]);
+  if (!target) {
+    return res.status(404).json({ error: 'User not found.' });
+  }
+  if (target.id === req.user.id) {
+    return res.status(400).json({ error: 'You cannot moderate yourself.' });
+  }
+  if (target.role === 'owner' && req.user.role !== 'owner') {
+    return res.status(403).json({ error: 'Only an Owner can moderate another Owner.' });
+  }
+  if (target.role === 'admin' && req.user.role !== 'owner') {
+    return res.status(403).json({ error: 'Only an Owner can moderate an Admin.' });
+  }
+
+  const { action, durationMinutes = 0, reason = '' } = req.body || {};
+  if (!['ban', 'timeout', 'kick', 'unban'].includes(action)) {
+    return res.status(400).json({ error: 'Invalid moderation action.' });
+  }
+
+  if (action === 'unban') {
+    execute(
+      'UPDATE users SET ban_type = NULL, ban_reason = NULL, banned_until = NULL WHERE id = ?',
+      [target.id]
+    );
+    return res.json({ ok: true, action: 'unban' });
+  }
+
+  const cleanReason = String(reason || '').trim() ||
+    (action === 'timeout'
+      ? 'Timed out by NOVA NETWORK staff.'
+      : action === 'kick'
+      ? 'Kicked from session by NOVA NETWORK staff.'
+      : 'Banned from NOVA NETWORK.');
+
+  let bannedUntil = null;
+  const mins = Number(durationMinutes) || 0;
+  if (action === 'timeout') {
+    const safeMins = mins > 0 ? mins : 60;
+    bannedUntil = new Date(Date.now() + safeMins * 60 * 1000).toISOString();
+  } else if (action === 'ban' && mins > 0) {
+    bannedUntil = new Date(Date.now() + mins * 60 * 1000).toISOString();
+  }
+
+  execute(
+    'UPDATE users SET ban_type = ?, ban_reason = ?, banned_until = ? WHERE id = ?',
+    [action, cleanReason, bannedUntil, target.id]
+  );
+
+  res.json({
+    ok: true,
+    action,
+    ban_type: action,
+    ban_reason: cleanReason,
+    banned_until: bannedUntil
+  });
+});
+
+router.post('/users/:id/role', (req, res) => {
+  if (req.user.role !== 'owner') {
+    return res.status(403).json({ error: 'Only Owners can change user roles.' });
+  }
+  const target = queryOne('SELECT * FROM users WHERE id = ?', [req.params.id]);
+  if (!target) {
+    return res.status(404).json({ error: 'User not found.' });
+  }
+  if (target.role === 'owner') {
+    return res.status(400).json({ error: 'Cannot demote an Owner account.' });
+  }
+  const { role } = req.body || {};
+  if (!['user', 'admin'].includes(role)) {
+    return res.status(400).json({ error: 'Role must be user or admin.' });
+  }
+
+  execute('UPDATE users SET role = ?, updated_at = ? WHERE id = ?', [
+    role,
+    new Date().toISOString(),
+    target.id
+  ]);
+
+  res.json({ ok: true, role });
+});
+
+router.get('/reports', (req, res) => {
+  const rows = queryAll(
+    `SELECT r.*, l.name AS listing_name, l.slug AS listing_slug, l.type AS listing_type,
+            u.username AS reporter_username, u.global_name AS reporter_global_name
+     FROM reports r
+     JOIN listings l ON r.listing_id = l.id
+     JOIN users u ON r.reporter_id = u.id
+     ORDER BY CASE r.status WHEN 'open' THEN 0 ELSE 1 END, r.created_at DESC`
+  );
+  res.json({ reports: rows });
+});
+
+router.post('/reports/:id/resolve', (req, res) => {
+  const report = queryOne('SELECT * FROM reports WHERE id = ?', [req.params.id]);
+  if (!report) {
+    return res.status(404).json({ error: 'Report not found.' });
+  }
+  const { action = 'dismiss' } = req.body || {};
+  if (action === 'delete_listing') {
+    execute('DELETE FROM listings WHERE id = ?', [report.listing_id]);
+  }
+  execute("UPDATE reports SET status = 'resolved' WHERE id = ?", [report.id]);
+  res.json({ ok: true });
 });
 
 router.get('/listings', (req, res) => {

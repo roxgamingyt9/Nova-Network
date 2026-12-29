@@ -7,6 +7,7 @@ import Footer from './components/Footer';
 import LoginModal from './components/LoginModal';
 import LegalConsentModal from './components/LegalConsentModal';
 import SecurityGateModal from './components/SecurityGateModal';
+import BannedScreen from './components/BannedScreen';
 import HomePage from './pages/HomePage';
 import ExplorePage from './pages/ExplorePage';
 import ListingDetailPage from './pages/ListingDetailPage';
@@ -38,6 +39,7 @@ export default function App() {
               </Routes>
             </main>
             <Footer />
+            <BannedScreen />
             <SecurityGateModal
               open={!humanGatePassed}
               onVerified={() => setHumanGatePassed(true)}

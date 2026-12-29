@@ -111,7 +111,34 @@ async function initDb() {
       created_at TEXT NOT NULL,
       FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
     );
+
+    CREATE TABLE IF NOT EXISTS reports (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      listing_id INTEGER NOT NULL,
+      reporter_id TEXT NOT NULL,
+      reason TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'open',
+      created_at TEXT NOT NULL,
+      FOREIGN KEY (listing_id) REFERENCES listings(id) ON DELETE CASCADE,
+      FOREIGN KEY (reporter_id) REFERENCES users(id) ON DELETE CASCADE
+    );
   `);
+
+  const ensureColumn = (table, column, definition) => {
+    const cols = queryAll(`PRAGMA table_info(${table})`);
+    if (!cols.some((c) => c.name === column)) {
+      db.run(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+    }
+  };
+
+  ensureColumn('users', 'ban_type', 'TEXT DEFAULT NULL');
+  ensureColumn('users', 'ban_reason', 'TEXT DEFAULT NULL');
+  ensureColumn('users', 'banned_until', 'TEXT DEFAULT NULL');
+  ensureColumn('users', 'last_seen_at', 'TEXT DEFAULT NULL');
+
+  ensureColumn('listings', 'views_count', 'INTEGER NOT NULL DEFAULT 0');
+  ensureColumn('listings', 'online_count', 'INTEGER NOT NULL DEFAULT 0');
+  ensureColumn('listings', 'webhook_url', 'TEXT DEFAULT NULL');
 
   saveDb();
   return db;

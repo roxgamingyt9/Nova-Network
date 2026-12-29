@@ -1,6 +1,6 @@
 const express = require('express');
 const { queryOne, execute } = require('../db');
-const { signToken, requireAuth, optionalAuth } = require('../middleware/auth');
+const { signToken, getBanStatus, requireAuth, optionalAuth } = require('../middleware/auth');
 
 const router = express.Router();
 
@@ -39,7 +39,28 @@ router.get('/config', (req, res) => {
 
 router.get('/me', optionalAuth, (req, res) => {
   if (!req.user) {
-    return res.json({ user: null, unreadNotifications: 0 });
+    return res.json({ user: null, unreadNotifications: 0, banned: false, ban: null });
+  }
+  if (req.user._ban) {
+    if (req.user._ban.ban_type === 'kick') {
+      execute(
+        'UPDATE users SET ban_type = NULL, ban_reason = NULL, banned_until = NULL WHERE id = ?',
+        [req.user.id]
+      );
+      res.clearCookie('nova_token', getCookieOptions());
+      return res.json({
+        user: null,
+        unreadNotifications: 0,
+        kicked: true,
+        kickReason: req.user._ban.ban_reason
+      });
+    }
+    return res.json({
+      user: null,
+      unreadNotifications: 0,
+      banned: true,
+      ban: req.user._ban
+    });
   }
   const unreadRow = queryOne(
     'SELECT COUNT(*) AS count FROM notifications WHERE user_id = ? AND is_read = 0',
@@ -47,7 +68,9 @@ router.get('/me', optionalAuth, (req, res) => {
   );
   res.json({
     user: sanitizeUser(req.user),
-    unreadNotifications: unreadRow ? unreadRow.count : 0
+    unreadNotifications: unreadRow ? unreadRow.count : 0,
+    banned: false,
+    ban: null
   });
 });
 
@@ -255,6 +278,20 @@ router.post('/demo', (req, res) => {
 
   if (!user) {
     return res.status(404).json({ error: 'Account not found.' });
+  }
+
+  const ban = getBanStatus(user);
+  if (ban && ban.ban_type !== 'kick') {
+    const token = signToken(user);
+    res.cookie('nova_token', token, getCookieOptions());
+    return res.json({ user: null, unreadNotifications: 0, banned: true, ban });
+  }
+
+  if (ban && ban.ban_type === 'kick') {
+    execute(
+      'UPDATE users SET ban_type = NULL, ban_reason = NULL, banned_until = NULL WHERE id = ?',
+      [user.id]
+    );
   }
 
   const token = signToken(user);

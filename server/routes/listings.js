@@ -4,20 +4,65 @@ const { optionalAuth, requireAuth } = require('../middleware/auth');
 
 const router = express.Router();
 
+function extractInviteCode(url) {
+  if (!url) return null;
+  const match = String(url).match(/(?:discord\.gg|discord\.com\/invite|discordapp\.com\/invite)\/([a-zA-Z0-9-]+)/i);
+  return match ? match[1] : null;
+}
+
+async function fetchDiscordInviteStats(inviteUrl) {
+  const code = extractInviteCode(inviteUrl);
+  if (!code) return null;
+  try {
+    const res = await fetch(`https://discord.com/api/v10/invites/${encodeURIComponent(code)}?with_counts=true`);
+    if (!res.ok) return null;
+    const data = await res.json();
+    const guild = data.guild || {};
+    const iconUrl = guild.id && guild.icon
+      ? `https://cdn.discordapp.com/icons/${guild.id}/${guild.icon}.png?size=256`
+      : null;
+    return {
+      member_count: Number(data.approximate_member_count || 0),
+      online_count: Number(data.approximate_presence_count || 0),
+      icon_url: iconUrl
+    };
+  } catch {
+    return null;
+  }
+}
+
+function sendDiscordWebhook(webhookUrl, embed) {
+  if (!webhookUrl || !/^https:\/\/(discord\.com|discordapp\.com)\/api\/webhooks\//i.test(webhookUrl)) {
+    return;
+  }
+  fetch(webhookUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      username: 'NOVA NETWORK',
+      embeds: [embed]
+    })
+  }).catch(() => {});
+}
+
 function formatListing(row, userId = null) {
   if (!row) return null;
   let isFavorited = false;
   let hasVoted = false;
+  let vote_next_at = null;
 
   if (userId) {
     const fav = queryOne('SELECT id FROM favorites WHERE listing_id = ? AND user_id = ?', [row.id, userId]);
     isFavorited = Boolean(fav);
     const twelveHoursAgo = new Date(Date.now() - 12 * 60 * 60 * 1000).toISOString();
     const vote = queryOne(
-      'SELECT id FROM votes WHERE listing_id = ? AND user_id = ? AND created_at > ?',
+      'SELECT id, created_at FROM votes WHERE listing_id = ? AND user_id = ? AND created_at > ? ORDER BY created_at DESC LIMIT 1',
       [row.id, userId, twelveHoursAgo]
     );
     hasVoted = Boolean(vote);
+    if (vote && vote.created_at) {
+      vote_next_at = new Date(new Date(vote.created_at).getTime() + 12 * 60 * 60 * 1000).toISOString();
+    }
   }
 
   return {
@@ -37,7 +82,10 @@ function formatListing(row, userId = null) {
     discord_id: row.discord_id,
     guild_id: row.guild_id,
     member_count: row.member_count,
+    online_count: row.online_count || 0,
     server_count: row.server_count,
+    views_count: row.views_count || 0,
+    webhook_url: userId && userId === row.owner_id ? row.webhook_url || '' : undefined,
     owner_id: row.owner_id,
     owner_username: row.owner_username || null,
     owner_global_name: row.owner_global_name || null,
@@ -50,6 +98,7 @@ function formatListing(row, userId = null) {
     rating_count: row.rating_count || 0,
     isFavorited,
     hasVoted,
+    vote_next_at,
     created_at: row.created_at,
     updated_at: row.updated_at
   };
@@ -171,6 +220,20 @@ router.get('/:slug', optionalAuth, (req, res) => {
     if (!isOwner && !isAdmin) {
       return res.status(403).json({ error: 'This listing is not publicly available.' });
     }
+  }
+
+  if (row.status === 'approved') {
+    execute('UPDATE listings SET views_count = views_count + 1 WHERE id = ?', [row.id]);
+    row.views_count = (row.views_count || 0) + 1;
+  }
+
+  if (listing.webhook_url) {
+    sendDiscordWebhook(listing.webhook_url, {
+      title: `New ${numRating}★ Review on ${listing.name}`,
+      description: `"${String(comment).trim().slice(0, 200)}"\n\n— **${req.user.global_name || req.user.username}**`,
+      color: 0xd946ef,
+      timestamp: now
+    });
   }
 
   const reviews = queryAll(
@@ -304,6 +367,110 @@ router.post('/', requireAuth, (req, res) => {
   res.status(201).json({ listing: formatListing(created, req.user.id) });
 });
 
+router.put('/:id', requireAuth, (req, res) => {
+  const listing = queryOne('SELECT * FROM listings WHERE id = ?', [req.params.id]);
+  if (!listing) {
+    return res.status(404).json({ error: 'Listing not found.' });
+  }
+  if (listing.owner_id !== req.user.id && !['admin', 'owner'].includes(req.user.role)) {
+    return res.status(403).json({ error: 'You do not have permission to edit this listing.' });
+  }
+
+  const {
+    name,
+    tagline,
+    description,
+    category,
+    tags,
+    icon_url,
+    banner_url,
+    invite_url,
+    website_url,
+    support_url,
+    webhook_url
+  } = req.body || {};
+
+  if (!name || !tagline || !description || !category) {
+    return res.status(400).json({ error: 'Name, tagline, description, and category are required.' });
+  }
+
+  const cleanTags = Array.isArray(tags)
+    ? tags.map((t) => String(t).trim()).filter(Boolean).slice(0, 6)
+    : String(tags || '')
+        .split(',')
+        .map((t) => t.trim())
+        .filter(Boolean)
+        .slice(0, 6);
+
+  const now = new Date().toISOString();
+  execute(
+    `UPDATE listings SET
+      name = ?, tagline = ?, description = ?, category = ?, tags_json = ?,
+      icon_url = ?, banner_url = ?, invite_url = ?, website_url = ?, support_url = ?,
+      webhook_url = ?, updated_at = ?
+     WHERE id = ?`,
+    [
+      String(name).trim(),
+      String(tagline).trim(),
+      String(description).trim(),
+      String(category).trim(),
+      JSON.stringify(cleanTags),
+      icon_url?.trim() || listing.icon_url,
+      banner_url?.trim() || null,
+      invite_url?.trim() || null,
+      website_url?.trim() || null,
+      support_url?.trim() || null,
+      webhook_url?.trim() || null,
+      now,
+      listing.id
+    ]
+  );
+
+  const updated = queryOne(
+    `SELECT l.*, u.username AS owner_username, u.global_name AS owner_global_name, u.avatar AS owner_avatar
+     FROM listings l LEFT JOIN users u ON l.owner_id = u.id WHERE l.id = ?`,
+    [listing.id]
+  );
+  res.json({ listing: formatListing(updated, req.user.id) });
+});
+
+router.post('/:id/sync-invite', requireAuth, async (req, res) => {
+  const listing = queryOne('SELECT * FROM listings WHERE id = ?', [req.params.id]);
+  if (!listing) {
+    return res.status(404).json({ error: 'Listing not found.' });
+  }
+  if (listing.owner_id !== req.user.id && !['admin', 'owner'].includes(req.user.role)) {
+    return res.status(403).json({ error: 'Not authorized.' });
+  }
+  const stats = await fetchDiscordInviteStats(listing.invite_url);
+  if (!stats) {
+    return res.status(400).json({ error: 'Could not fetch live stats from that Discord invite link.' });
+  }
+
+  execute(
+    'UPDATE listings SET member_count = ?, online_count = ?, icon_url = COALESCE(?, icon_url), updated_at = ? WHERE id = ?',
+    [stats.member_count, stats.online_count, stats.icon_url, new Date().toISOString(), listing.id]
+  );
+
+  res.json({ ok: true, member_count: stats.member_count, online_count: stats.online_count });
+});
+
+router.post('/:id/report', requireAuth, (req, res) => {
+  const listing = queryOne('SELECT * FROM listings WHERE id = ?', [req.params.id]);
+  if (!listing) {
+    return res.status(404).json({ error: 'Listing not found.' });
+  }
+  const reason = String(req.body?.reason || '').trim();
+  if (reason.length < 4) {
+    return res.status(400).json({ error: 'Please provide a brief reason (at least 4 characters).' });
+  }
+  execute(
+    "INSERT INTO reports (listing_id, reporter_id, reason, status, created_at) VALUES (?, ?, ?, 'open', ?)",
+    [listing.id, req.user.id, reason, new Date().toISOString()]
+  );
+  res.json({ ok: true });
+});
+
 router.delete('/:id', requireAuth, (req, res) => {
   const listing = queryOne('SELECT * FROM listings WHERE id = ?', [req.params.id]);
   if (!listing) {
@@ -354,8 +521,18 @@ router.post('/:id/vote', requireAuth, (req, res) => {
     );
   }
 
+  if (listing.webhook_url) {
+    sendDiscordWebhook(listing.webhook_url, {
+      title: `New Upvote on ${listing.name}!`,
+      description: `**${req.user.global_name || req.user.username}** just upvoted **${listing.name}**.`,
+      color: 0xa855f7,
+      timestamp: now
+    });
+  }
+
   const updated = queryOne('SELECT votes_count FROM listings WHERE id = ?', [listing.id]);
-  res.json({ votes_count: updated.votes_count, hasVoted: true });
+  const vote_next_at = new Date(Date.now() + 12 * 60 * 60 * 1000).toISOString();
+  res.json({ votes_count: updated.votes_count, hasVoted: true, vote_next_at });
 });
 
 router.post('/:id/favorite', requireAuth, (req, res) => {
@@ -439,6 +616,20 @@ router.post('/:id/reviews', requireAuth, (req, res) => {
         now
       ]
     );
+  }
+
+  if (row.status === 'approved') {
+    execute('UPDATE listings SET views_count = views_count + 1 WHERE id = ?', [row.id]);
+    row.views_count = (row.views_count || 0) + 1;
+  }
+
+  if (listing.webhook_url) {
+    sendDiscordWebhook(listing.webhook_url, {
+      title: `New ${numRating}★ Review on ${listing.name}`,
+      description: `"${String(comment).trim().slice(0, 200)}"\n\n— **${req.user.global_name || req.user.username}**`,
+      color: 0xd946ef,
+      timestamp: now
+    });
   }
 
   const reviews = queryAll(
