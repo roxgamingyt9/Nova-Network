@@ -1,9 +1,11 @@
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
 import { api } from '../lib/api';
+import { useToast } from './ToastContext';
 
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
+  const { addToast } = useToast();
   const [user, setUser] = useState(null);
   const [banInfo, setBanInfo] = useState(null);
   const [unreadNotifications, setUnreadNotifications] = useState(0);
@@ -39,8 +41,16 @@ export function AuthProvider({ children }) {
   }, []);
 
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const authErr = params.get('auth_error');
+    if (authErr) {
+      addToast(`Discord login failed (${authErr}). Check Discord OAuth2 settings.`, 'error');
+      params.delete('auth_error');
+      const next = params.toString();
+      window.history.replaceState({}, '', `${window.location.pathname}${next ? `?${next}` : ''}`);
+    }
     refreshAuth();
-  }, [refreshAuth]);
+  }, [refreshAuth, addToast]);
 
   const demoLogin = async (role = 'user', accessKey = '') => {
     const data = await api.demoLogin(role, accessKey);

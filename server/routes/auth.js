@@ -8,11 +8,15 @@ function isDiscordConfigured() {
   return Boolean(process.env.DISCORD_CLIENT_ID && process.env.DISCORD_CLIENT_SECRET);
 }
 
-function getCookieOptions() {
+function getCookieOptions(req) {
+  const isHttps = Boolean(
+    req && (req.secure || String(req.headers['x-forwarded-proto'] || '').includes('https'))
+  );
   return {
     httpOnly: true,
     sameSite: 'lax',
-    secure: process.env.NODE_ENV === 'production',
+    secure: isHttps || process.env.NODE_ENV === 'production',
+    path: '/',
     maxAge: 7 * 24 * 60 * 60 * 1000
   };
 }
@@ -47,7 +51,7 @@ router.get('/me', optionalAuth, (req, res) => {
         'UPDATE users SET ban_type = NULL, ban_reason = NULL, banned_until = NULL WHERE id = ?',
         [req.user.id]
       );
-      res.clearCookie('nova_token', getCookieOptions());
+      res.clearCookie('nova_token', getCookieOptions(req));
       return res.json({
         user: null,
         unreadNotifications: 0,
@@ -220,7 +224,7 @@ router.get('/discord/callback', async (req, res) => {
 
     const updatedUser = queryOne('SELECT * FROM users WHERE id = ?', [profile.id]);
     const token = signToken(updatedUser);
-    res.cookie('nova_token', token, getCookieOptions());
+    res.cookie('nova_token', token, getCookieOptions(req));
     const baseFrontend = frontendUrl.endsWith('/') ? frontendUrl.slice(0, -1) : frontendUrl;
     res.redirect(`${baseFrontend}/dashboard`);
   } catch (err) {
@@ -283,7 +287,7 @@ router.post('/demo', (req, res) => {
   const ban = getBanStatus(user);
   if (ban && ban.ban_type !== 'kick') {
     const token = signToken(user);
-    res.cookie('nova_token', token, getCookieOptions());
+    res.cookie('nova_token', token, getCookieOptions(req));
     return res.json({ user: null, unreadNotifications: 0, banned: true, ban });
   }
 
@@ -295,7 +299,7 @@ router.post('/demo', (req, res) => {
   }
 
   const token = signToken(user);
-  res.cookie('nova_token', token, getCookieOptions());
+  res.cookie('nova_token', token, getCookieOptions(req));
 
   const unreadRow = queryOne(
     'SELECT COUNT(*) AS count FROM notifications WHERE user_id = ? AND is_read = 0',
@@ -309,7 +313,7 @@ router.post('/demo', (req, res) => {
 });
 
 router.post('/logout', (req, res) => {
-  res.clearCookie('nova_token', getCookieOptions());
+  res.clearCookie('nova_token', getCookieOptions(req));
   res.json({ ok: true });
 });
 
