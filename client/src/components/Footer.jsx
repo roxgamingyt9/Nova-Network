@@ -60,6 +60,9 @@ export default function Footer() {
               <Link to="/explore?sort=votes" className="hover:text-white flex items-center gap-1.5 transition">
                 <Compass className="w-3.5 h-3.5 text-sky-400" /> Top Voted Leaderboard
               </Link>
+              <Link to="/legal" className="hover:text-white transition">
+                Privacy Policy &amp; Terms
+              </Link>
             </div>
           </div>
         </div>

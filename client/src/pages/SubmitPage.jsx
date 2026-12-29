@@ -98,12 +98,12 @@ export default function SubmitPage() {
         server_count: Number(serverCount) || 0,
         member_count: Number(memberCount) || 0
       });
-      if (res.listing?.status === 'approved') {
-        addToast('Your server is now live on NOVA NETWORK!', 'success');
+      if (res.listing?.slug) {
+        addToast('Your listing is now live on NOVA NETWORK!', 'success');
         navigate(`/listing/${res.listing.slug}`);
       } else {
-        addToast('Submission received! An admin will review it shortly.', 'success');
-        navigate('/dashboard');
+        addToast('Your listing is now live on NOVA NETWORK!', 'success');
+        navigate('/explore');
       }
     } catch (err) {
       addToast(err.message, 'error');
@@ -124,7 +124,7 @@ export default function SubmitPage() {
       <div className="mb-8">
         <h1 className="text-3xl font-extrabold text-white">Submit to NOVA NETWORK</h1>
         <p className="text-sm text-slate-400 mt-1">
-          All submissions are reviewed by our moderation team before going live.
+          Post your Discord bot, server, website, or app — your listing goes live immediately.
         </p>
       </div>
 

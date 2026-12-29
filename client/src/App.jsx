@@ -5,12 +5,14 @@ import { ToastProvider } from './context/ToastContext';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import LoginModal from './components/LoginModal';
+import LegalConsentModal from './components/LegalConsentModal';
 import HomePage from './pages/HomePage';
 import ExplorePage from './pages/ExplorePage';
 import ListingDetailPage from './pages/ListingDetailPage';
 import SubmitPage from './pages/SubmitPage';
 import DashboardPage from './pages/DashboardPage';
 import AdminPage from './pages/AdminPage';
+import LegalPage from './pages/LegalPage';
 
 export default function App() {
   return (
@@ -27,10 +29,12 @@ export default function App() {
                 <Route path="/submit" element={<SubmitPage />} />
                 <Route path="/dashboard" element={<DashboardPage />} />
                 <Route path="/admin" element={<AdminPage />} />
+                <Route path="/legal" element={<LegalPage />} />
               </Routes>
             </main>
             <Footer />
             <LoginModal />
+            <LegalConsentModal />
           </div>
         </AuthProvider>
       </ToastProvider>

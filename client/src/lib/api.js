@@ -18,8 +18,8 @@ async function request(url, options = {}) {
 export const api = {
   getAuthConfig: () => request('/api/auth/config'),
   getMe: () => request('/api/auth/me'),
-  demoLogin: (role = 'user') =>
-    request('/api/auth/demo', { method: 'POST', body: JSON.stringify({ role }) }),
+  demoLogin: (role = 'user', accessKey = '') =>
+    request('/api/auth/demo', { method: 'POST', body: JSON.stringify({ role, accessKey }) }),
   logout: () => request('/api/auth/logout', { method: 'POST' }),
 
   getCategories: () => request('/api/listings/categories'),

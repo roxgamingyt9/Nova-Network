@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { X, ShieldCheck, Server, UserCheck } from 'lucide-react';
+import { X, ShieldCheck, Server, UserCheck, KeyRound, Crown, Shield } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 
@@ -7,6 +7,8 @@ export default function LoginModal() {
   const { loginModalOpen, setLoginModalOpen, discordEnabled, demoLogin } = useAuth();
   const { addToast } = useToast();
   const [busy, setBusy] = useState(false);
+  const [keyRole, setKeyRole] = useState(null); // 'admin' | 'owner' | null
+  const [accessKey, setAccessKey] = useState('');
 
   if (!loginModalOpen) return null;
 
@@ -21,11 +23,27 @@ export default function LoginModal() {
     window.location.href = '/api/auth/discord';
   };
 
-  const handleDemo = async (role) => {
+  const handleDemoUser = async () => {
     try {
       setBusy(true);
-      const user = await demoLogin(role);
-      addToast(`Signed in as ${user.global_name || user.username} (${role})`, 'success');
+      const user = await demoLogin('user');
+      addToast(`Signed in as ${user.global_name || user.username} (user)`, 'success');
+    } catch (err) {
+      addToast(err.message, 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleKeyLogin = async (e) => {
+    e.preventDefault();
+    if (!keyRole || !accessKey.trim()) return;
+    try {
+      setBusy(true);
+      const user = await demoLogin(keyRole, accessKey.trim());
+      addToast(`Signed in as ${user.global_name || user.username} (${keyRole})`, 'success');
+      setKeyRole(null);
+      setAccessKey('');
     } catch (err) {
       addToast(err.message, 'error');
     } finally {
@@ -96,26 +114,76 @@ export default function LoginModal() {
             <div className="w-full border-t border-white/[0.08]" />
           </div>
           <div className="relative flex justify-center text-[11px] uppercase tracking-wider">
-            <span className="px-3 bg-[#0e111b] text-slate-500">Sandbox Testing</span>
+            <span className="px-3 bg-[#0e111b] text-slate-500">Staff &amp; Sandbox Access</span>
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-3 gap-2">
           <button
             disabled={busy}
-            onClick={() => handleDemo('user')}
-            className="py-2.5 px-3 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-xs font-semibold text-slate-200 transition disabled:opacity-50"
+            onClick={handleDemoUser}
+            className="py-2.5 px-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-xs font-semibold text-slate-200 transition disabled:opacity-50"
           >
-            Demo User Login
+            Demo User
           </button>
           <button
             disabled={busy}
-            onClick={() => handleDemo('admin')}
-            className="py-2.5 px-3 rounded-xl bg-violet-500/15 hover:bg-violet-500/25 border border-violet-500/30 text-xs font-semibold text-violet-200 transition disabled:opacity-50"
+            onClick={() => {
+              setKeyRole(keyRole === 'admin' ? null : 'admin');
+              setAccessKey('');
+            }}
+            className={`py-2.5 px-2 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1 transition disabled:opacity-50 ${
+              keyRole === 'admin'
+                ? 'bg-violet-500/30 border-violet-400/50 text-white'
+                : 'bg-violet-500/15 hover:bg-violet-500/25 border-violet-500/30 text-violet-200'
+            }`}
           >
-            Demo Admin Login
+            <Shield className="w-3.5 h-3.5" />
+            Admin
+          </button>
+          <button
+            disabled={busy}
+            onClick={() => {
+              setKeyRole(keyRole === 'owner' ? null : 'owner');
+              setAccessKey('');
+            }}
+            className={`py-2.5 px-2 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1 transition disabled:opacity-50 ${
+              keyRole === 'owner'
+                ? 'bg-amber-500/30 border-amber-400/50 text-white'
+                : 'bg-amber-500/15 hover:bg-amber-500/25 border-amber-500/30 text-amber-200'
+            }`}
+          >
+            <Crown className="w-3.5 h-3.5" />
+            Owner
           </button>
         </div>
+
+        {keyRole && (
+          <form onSubmit={handleKeyLogin} className="mt-3 p-3 rounded-xl bg-white/[0.03] border border-white/10 space-y-2.5">
+            <label className="block text-xs font-semibold text-slate-300 flex items-center gap-1.5">
+              <KeyRound className="w-3.5 h-3.5 text-violet-400" />
+              Enter {keyRole === 'owner' ? 'Owner' : 'Admin'} Access Key
+            </label>
+            <div className="flex gap-2">
+              <input
+                type="password"
+                required
+                autoFocus
+                value={accessKey}
+                onChange={(e) => setAccessKey(e.target.value)}
+                placeholder={`Enter ${keyRole} key...`}
+                className="flex-1 rounded-xl bg-[#080a12] border border-white/10 px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-violet-500"
+              />
+              <button
+                disabled={busy}
+                type="submit"
+                className="nova-gradient-btn px-4 py-2 rounded-xl text-xs font-bold text-white shrink-0 disabled:opacity-50"
+              >
+                Unlock
+              </button>
+            </div>
+          </form>
+        )}
       </div>
     </div>
   );

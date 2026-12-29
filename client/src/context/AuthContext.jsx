@@ -35,8 +35,8 @@ export function AuthProvider({ children }) {
     refreshAuth();
   }, [refreshAuth]);
 
-  const demoLogin = async (role = 'user') => {
-    const data = await api.demoLogin(role);
+  const demoLogin = async (role = 'user', accessKey = '') => {
+    const data = await api.demoLogin(role, accessKey);
     setUser(data.user);
     setUnreadNotifications(data.unreadNotifications || 0);
     setLoginModalOpen(false);

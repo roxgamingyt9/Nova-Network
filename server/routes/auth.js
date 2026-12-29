@@ -194,14 +194,55 @@ router.get('/discord/callback', async (req, res) => {
   }
 });
 
-// Demo / Sandbox login for immediate local testing without Discord Developer Portal keys
+// Demo / Sandbox & Key-Protected Admin/Owner Login
 router.post('/demo', (req, res) => {
-  const { role = 'user' } = req.body || {};
-  const targetId = role === 'admin' ? '100000000000000001' : '100000000000000002';
-  const user = queryOne('SELECT * FROM users WHERE id = ?', [targetId]);
+  const { role = 'user', accessKey = '' } = req.body || {};
+
+  const ADMIN_ACCESS_KEY = process.env.ADMIN_ACCESS_KEY || 'rip_roxrip_vini08';
+  const OWNER_ACCESS_KEY = process.env.OWNER_ACCESS_KEY || 'novamadebyroxandvini82';
+
+  if (role === 'admin') {
+    if (String(accessKey).trim() !== ADMIN_ACCESS_KEY) {
+      return res.status(403).json({ error: 'Invalid Admin access key.' });
+    }
+  } else if (role === 'owner') {
+    if (String(accessKey).trim() !== OWNER_ACCESS_KEY) {
+      return res.status(403).json({ error: 'Invalid Owner access key.' });
+    }
+  } else if (role !== 'user') {
+    return res.status(400).json({ error: 'Invalid role.' });
+  }
+
+  let user;
+  if (role === 'owner') {
+    const ownerId = '100000000000000000';
+    user = queryOne('SELECT * FROM users WHERE id = ?', [ownerId]);
+    if (!user) {
+      const now = new Date().toISOString();
+      execute(
+        `INSERT INTO users (id, username, global_name, avatar, email, role, guilds_json, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          ownerId,
+          'nova_owner',
+          'NOVA Owner',
+          'https://cdn.discordapp.com/embed/avatars/4.png',
+          null,
+          'owner',
+          '[]',
+          now,
+          now
+        ]
+      );
+      user = queryOne('SELECT * FROM users WHERE id = ?', [ownerId]);
+    }
+  } else {
+    const targetId = role === 'admin' ? '100000000000000001' : '100000000000000002';
+    user = queryOne('SELECT * FROM users WHERE id = ?', [targetId]);
+  }
 
   if (!user) {
-    return res.status(404).json({ error: 'Demo account not found.' });
+    return res.status(404).json({ error: 'Account not found.' });
   }
 
   const token = signToken(user);

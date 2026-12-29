@@ -167,7 +167,7 @@ router.get('/:slug', optionalAuth, (req, res) => {
 
   if (row.status !== 'approved') {
     const isOwner = req.user && req.user.id === row.owner_id;
-    const isAdmin = req.user && req.user.role === 'admin';
+    const isAdmin = req.user && ['admin', 'owner'].includes(req.user.role);
     if (!isOwner && !isAdmin) {
       return res.status(403).json({ error: 'This listing is not publicly available.' });
     }
@@ -229,7 +229,7 @@ router.post('/', requireAuth, (req, res) => {
     resolvedInviteUrl = `https://discord.com/oauth2/authorize?client_id=${encodeURIComponent(discord_id.trim())}&scope=bot%20applications.commands&permissions=0`;
   }
 
-  const initialStatus = isVerifiedGuild ? 'approved' : 'pending';
+  const initialStatus = 'approved';
 
   let baseSlug = slugify(name) || `listing-${Date.now()}`;
   let slug = baseSlug;
@@ -309,7 +309,7 @@ router.delete('/:id', requireAuth, (req, res) => {
   if (!listing) {
     return res.status(404).json({ error: 'Listing not found.' });
   }
-  if (listing.owner_id !== req.user.id && req.user.role !== 'admin') {
+  if (listing.owner_id !== req.user.id && !['admin', 'owner'].includes(req.user.role)) {
     return res.status(403).json({ error: 'You do not have permission to delete this listing.' });
   }
   execute('DELETE FROM listings WHERE id = ?', [listing.id]);

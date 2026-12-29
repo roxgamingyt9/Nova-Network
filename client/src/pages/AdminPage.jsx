@@ -27,7 +27,7 @@ export default function AdminPage() {
   const [rejectReason, setRejectReason] = useState('');
 
   const loadAdmin = useCallback(async () => {
-    if (!user || user.role !== 'admin') return;
+    if (!user || !['admin', 'owner'].includes(user.role)) return;
     setLoading(true);
     try {
       const [statsRes, listRes] = await Promise.all([
@@ -47,7 +47,7 @@ export default function AdminPage() {
     loadAdmin();
   }, [loadAdmin]);
 
-  if (!user || user.role !== 'admin') {
+  if (!user || !['admin', 'owner'].includes(user.role)) {
     return (
       <div className="max-w-xl mx-auto px-4 py-16 text-center">
         <div className="glass-card rounded-3xl p-8 space-y-3 border border-rose-500/30">

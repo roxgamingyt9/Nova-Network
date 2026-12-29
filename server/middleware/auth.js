@@ -46,8 +46,8 @@ function requireAdmin(req, res, next) {
   if (!user) {
     return res.status(401).json({ error: 'Authentication required.' });
   }
-  if (user.role !== 'admin') {
-    return res.status(403).json({ error: 'Admin privileges required.' });
+  if (!['admin', 'owner'].includes(user.role)) {
+    return res.status(403).json({ error: 'Admin or Owner privileges required.' });
   }
   req.user = user;
   next();

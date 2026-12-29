@@ -168,7 +168,7 @@ export default function Navbar() {
                 Dashboard
               </Link>
             )}
-            {user?.role === 'admin' && (
+            {(user?.role === 'admin' || user?.role === 'owner') && (
               <Link to="/admin" className={navLinkClass('/admin')}>
                 <Shield className="w-3.5 h-3.5 text-amber-400" />
                 Admin
@@ -325,7 +325,7 @@ export default function Navbar() {
                 Dashboard
               </Link>
             )}
-            {user?.role === 'admin' && (
+            {(user?.role === 'admin' || user?.role === 'owner') && (
               <Link to="/admin" onClick={() => setMobileOpen(false)} className={navLinkClass('/admin')}>
                 Admin Panel
               </Link>

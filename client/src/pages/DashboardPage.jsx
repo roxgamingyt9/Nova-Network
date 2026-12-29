@@ -91,9 +91,9 @@ export default function DashboardPage() {
               <h1 className="text-2xl font-extrabold text-white">
                 {user.global_name || user.username}
               </h1>
-              {user.role === 'admin' && (
-                <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/30 flex items-center gap-1">
-                  <Shield className="w-3 h-3" /> Admin
+              {(user.role === 'admin' || user.role === 'owner') && (
+                <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/30 flex items-center gap-1 capitalize">
+                  <Shield className="w-3 h-3" /> {user.role}
                 </span>
               )}
             </div>
