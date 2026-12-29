@@ -348,31 +348,34 @@ router.post('/demo', (req, res) => {
   }
 
   let user;
-  if (role === 'owner') {
-    const ownerId = '100000000000000000';
-    user = queryOne('SELECT * FROM users WHERE id = ?', [ownerId]);
+  if (role === 'owner' || role === 'admin') {
+    const staffId = role === 'owner' ? '100000000000000000' : '100000000000000001';
+    const staffUsername = role === 'owner' ? 'nova_owner' : 'nova_admin';
+    const staffName = role === 'owner' ? 'NOVA Owner' : 'NOVA Admin';
+    user = queryOne('SELECT * FROM users WHERE id = ?', [staffId]);
     if (!user) {
       const now = new Date().toISOString();
       execute(
         `INSERT INTO users (id, username, global_name, avatar, email, role, guilds_json, created_at, updated_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
-          ownerId,
-          'nova_owner',
-          'NOVA Owner',
-          'https://cdn.discordapp.com/embed/avatars/4.png',
+          staffId,
+          staffUsername,
+          staffName,
+          role === 'owner'
+            ? 'https://cdn.discordapp.com/embed/avatars/4.png'
+            : 'https://cdn.discordapp.com/embed/avatars/1.png',
           null,
-          'owner',
+          role,
           '[]',
           now,
           now
         ]
       );
-      user = queryOne('SELECT * FROM users WHERE id = ?', [ownerId]);
+      user = queryOne('SELECT * FROM users WHERE id = ?', [staffId]);
     }
   } else {
-    const targetId = role === 'admin' ? '100000000000000001' : '100000000000000002';
-    user = queryOne('SELECT * FROM users WHERE id = ?', [targetId]);
+    return res.status(403).json({ error: 'Please sign in with your Discord account.' });
   }
 
   if (!user) {

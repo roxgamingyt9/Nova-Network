@@ -123,32 +123,25 @@ export default function LoginModal() {
             <div className="w-full border-t border-white/[0.06]" />
           </div>
           <div className="relative flex justify-center text-[10px] font-mono uppercase tracking-widest">
-            <span className="px-3 bg-[#0b0d13] text-zinc-500">Staff &amp; Sandbox</span>
+            <span className="px-3 bg-[#0b0d13] text-zinc-500">Staff Access</span>
           </div>
         </div>
 
-        <div className="grid grid-cols-3 gap-2">
-          <button
-            disabled={busy}
-            onClick={handleDemoUser}
-            className="py-2 px-2 rounded-lg bg-[#10131c] hover:bg-white/[0.06] border border-white/[0.08] text-xs font-medium text-zinc-300 transition disabled:opacity-50"
-          >
-            Demo User
-          </button>
+        <div className="grid grid-cols-2 gap-2.5">
           <button
             disabled={busy}
             onClick={() => {
               setKeyRole(keyRole === 'admin' ? null : 'admin');
               setAccessKey('');
             }}
-            className={`py-2 px-2 rounded-lg border text-xs font-medium flex items-center justify-center gap-1 transition disabled:opacity-50 ${
+            className={`py-2 px-3 rounded-lg border text-xs font-medium flex items-center justify-center gap-1.5 transition disabled:opacity-50 ${
               keyRole === 'admin'
                 ? 'bg-violet-500/20 border-violet-500/50 text-white'
                 : 'bg-[#10131c] hover:bg-violet-500/10 border-white/[0.08] text-violet-300'
             }`}
           >
             <Shield className="w-3.5 h-3.5" />
-            Admin
+            Admin Login
           </button>
           <button
             disabled={busy}
@@ -156,14 +149,14 @@ export default function LoginModal() {
               setKeyRole(keyRole === 'owner' ? null : 'owner');
               setAccessKey('');
             }}
-            className={`py-2 px-2 rounded-lg border text-xs font-medium flex items-center justify-center gap-1 transition disabled:opacity-50 ${
+            className={`py-2 px-3 rounded-lg border text-xs font-medium flex items-center justify-center gap-1.5 transition disabled:opacity-50 ${
               keyRole === 'owner'
                 ? 'bg-amber-500/20 border-amber-500/50 text-white'
                 : 'bg-[#10131c] hover:bg-amber-500/10 border-white/[0.08] text-amber-300'
             }`}
           >
             <Crown className="w-3.5 h-3.5" />
-            Owner
+            Owner Login
           </button>
         </div>
 
