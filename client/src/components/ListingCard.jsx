@@ -8,7 +8,7 @@ import {
   Server,
   Globe,
   AppWindow,
-  ExternalLink,
+  ArrowUpRight,
   Sparkles,
   Users
 } from 'lucide-react';
@@ -20,26 +20,26 @@ const TYPE_META = {
   bot: {
     label: 'Bot',
     icon: Bot,
-    color: 'bg-violet-500/15 text-violet-300 border-violet-500/25',
-    glow: 'from-violet-900/40 via-indigo-950/30 to-[#0c0e17]'
+    badge: 'bg-violet-500/10 text-violet-300 border-violet-500/20',
+    tint: 'from-violet-950/35 via-[#10131c] to-[#0b0d14]'
   },
   server: {
     label: 'Server',
     icon: Server,
-    color: 'bg-sky-500/15 text-sky-300 border-sky-500/25',
-    glow: 'from-sky-900/40 via-indigo-950/30 to-[#0c0e17]'
+    badge: 'bg-blue-500/10 text-blue-300 border-blue-500/20',
+    tint: 'from-blue-950/35 via-[#10131c] to-[#0b0d14]'
   },
   website: {
     label: 'Website',
     icon: Globe,
-    color: 'bg-cyan-500/15 text-cyan-300 border-cyan-500/25',
-    glow: 'from-cyan-900/40 via-slate-900/30 to-[#0c0e17]'
+    badge: 'bg-cyan-500/10 text-cyan-300 border-cyan-500/20',
+    tint: 'from-cyan-950/30 via-[#10131c] to-[#0b0d14]'
   },
   app: {
     label: 'App',
     icon: AppWindow,
-    color: 'bg-indigo-500/15 text-indigo-300 border-indigo-500/25',
-    glow: 'from-indigo-900/40 via-violet-950/30 to-[#0c0e17]'
+    badge: 'bg-indigo-500/10 text-indigo-300 border-indigo-500/20',
+    tint: 'from-indigo-950/35 via-[#10131c] to-[#0b0d14]'
   }
 };
 
@@ -109,46 +109,44 @@ export default function ListingCard({ listing, onUpdate, rank }) {
   };
 
   return (
-    <div className="glass-card rounded-2xl overflow-hidden flex flex-col justify-between group">
+    <div className="glass-card rounded-xl overflow-hidden flex flex-col justify-between group">
       <div>
-        {/* Banner Header */}
-        <div className={`relative h-24 bg-gradient-to-br ${meta.glow} overflow-hidden`}>
+        {/* Minimal Banner Header */}
+        <div className={`relative h-20 bg-gradient-to-br ${meta.tint} overflow-hidden border-b border-white/[0.05]`}>
           {listing.banner_url && (
             <img
               src={listing.banner_url}
               alt=""
-              className="w-full h-full object-cover opacity-60 group-hover:scale-105 transition duration-500"
+              className="w-full h-full object-cover opacity-45 group-hover:scale-105 group-hover:opacity-55 transition duration-500"
             />
           )}
-          <div className="absolute inset-0 bg-gradient-to-t from-[#0c0e17] via-[#0c0e17]/30 to-transparent" />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#0b0d14] via-[#0b0d14]/40 to-transparent" />
 
           <div className="absolute top-2.5 left-3 right-3 flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5">
               {rank && (
                 <span
-                  className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full border backdrop-blur-md tabular-nums ${
+                  className={`text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded-md border tabular-nums ${
                     rank === 1
-                      ? 'bg-amber-500/25 text-amber-200 border-amber-400/40'
-                      : rank === 2
-                      ? 'bg-slate-300/20 text-slate-200 border-slate-300/35'
-                      : rank === 3
-                      ? 'bg-orange-500/20 text-orange-200 border-orange-400/35'
-                      : 'bg-black/40 text-slate-300 border-white/15'
+                      ? 'bg-amber-500/20 text-amber-200 border-amber-400/30'
+                      : rank <= 3
+                      ? 'bg-violet-500/20 text-violet-200 border-violet-400/30'
+                      : 'bg-black/50 text-zinc-400 border-white/10'
                   }`}
                 >
-                  #{rank}
+                  {String(rank).padStart(2, '0')}
                 </span>
               )}
               <span
-                className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border flex items-center gap-1 backdrop-blur-md ${meta.color}`}
+                className={`text-[10px] font-medium px-2 py-0.5 rounded-md border flex items-center gap-1 backdrop-blur-sm ${meta.badge}`}
               >
-                <TypeIcon className="w-3 h-3" />
+                <TypeIcon className="w-2.5 h-2.5" />
                 {meta.label}
               </span>
             </div>
 
             {listing.featured && (
-              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/30 flex items-center gap-1 backdrop-blur-md">
+              <span className="text-[10px] font-medium px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-300 border border-amber-400/25 flex items-center gap-1 backdrop-blur-sm">
                 <Sparkles className="w-2.5 h-2.5" />
                 Featured
               </span>
@@ -156,14 +154,14 @@ export default function ListingCard({ listing, onUpdate, rank }) {
           </div>
         </div>
 
-        {/* Content */}
-        <div className="px-4 pb-4 -mt-7 relative">
+        {/* Body */}
+        <div className="px-4 pb-4 -mt-6 relative">
           <div className="flex items-end justify-between gap-2 mb-3">
             <Link to={`/listing/${listing.slug}`} className="shrink-0">
               <img
                 src={listing.icon_url}
                 alt={listing.name}
-                className="w-14 h-14 rounded-2xl object-cover ring-4 ring-[#0c0e17] bg-slate-900 shadow-lg group-hover:brightness-110 transition"
+                className="w-12 h-12 rounded-xl object-cover ring-4 ring-[#0b0d14] bg-zinc-900 shadow-md group-hover:brightness-110 transition"
               />
             </Link>
 
@@ -171,10 +169,10 @@ export default function ListingCard({ listing, onUpdate, rank }) {
               <button
                 onClick={handleFavorite}
                 title={isFavorited ? 'Remove favourite' : 'Add to favourites'}
-                className={`p-2 rounded-xl border transition ${
+                className={`p-1.5 rounded-lg border transition-colors ${
                   isFavorited
-                    ? 'bg-rose-500/15 border-rose-500/35 text-rose-400'
-                    : 'bg-white/[0.04] hover:bg-white/[0.08] border-white/[0.08] text-slate-400 hover:text-rose-300'
+                    ? 'bg-rose-500/15 border-rose-500/30 text-rose-400'
+                    : 'bg-[#08090e] hover:bg-white/[0.06] border-white/[0.08] text-zinc-500 hover:text-rose-300'
                 }`}
               >
                 <Heart className={`w-3.5 h-3.5 ${isFavorited ? 'fill-current' : ''}`} />
@@ -182,10 +180,10 @@ export default function ListingCard({ listing, onUpdate, rank }) {
               <button
                 disabled={busy}
                 onClick={handleVote}
-                className={`px-2.5 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1 transition tabular-nums ${
+                className={`px-2.5 py-1 rounded-lg border text-xs font-mono font-semibold flex items-center gap-1 transition-colors tabular-nums ${
                   hasVoted
-                    ? 'bg-violet-500/25 border-violet-400/45 text-violet-200'
-                    : 'bg-white/[0.04] hover:bg-violet-500/20 border-white/[0.08] hover:border-violet-400/40 text-slate-200'
+                    ? 'bg-violet-500/20 border-violet-500/40 text-violet-200'
+                    : 'bg-[#08090e] hover:bg-violet-500/15 border-white/[0.08] hover:border-violet-500/35 text-zinc-300'
                 }`}
               >
                 <ChevronUp className={`w-3.5 h-3.5 ${hasVoted ? 'text-violet-300' : 'text-violet-400'}`} />
@@ -195,23 +193,23 @@ export default function ListingCard({ listing, onUpdate, rank }) {
           </div>
 
           <Link to={`/listing/${listing.slug}`} className="block group/title">
-            <h3 className="text-[15px] font-bold text-white group-hover/title:text-violet-300 transition truncate">
+            <h3 className="text-[15px] font-semibold text-white group-hover/title:text-violet-300 transition-colors truncate tracking-tight">
               {listing.name}
             </h3>
           </Link>
 
-          <p className="text-xs text-slate-400 mt-1.5 line-clamp-2 min-h-[2.25rem] leading-relaxed">
+          <p className="text-xs text-zinc-400 mt-1 line-clamp-2 min-h-[2.25rem] leading-relaxed">
             {listing.tagline}
           </p>
 
           <div className="flex flex-wrap items-center gap-1.5 mt-3">
-            <span className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-white/[0.05] text-slate-300 border border-white/[0.07]">
+            <span className="text-[10px] font-medium px-2 py-0.5 rounded bg-white/[0.04] text-zinc-300 border border-white/[0.06]">
               {listing.category}
             </span>
             {(listing.tags || []).slice(0, 2).map((tag) => (
               <span
                 key={tag}
-                className="text-[11px] px-2 py-0.5 rounded-md bg-violet-500/10 text-violet-300/90"
+                className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-violet-500/[0.08] text-violet-300/85"
               >
                 #{tag}
               </span>
@@ -221,17 +219,17 @@ export default function ListingCard({ listing, onUpdate, rank }) {
       </div>
 
       {/* Footer Actions */}
-      <div className="px-4 py-3 border-t border-white/[0.06] bg-white/[0.015] flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2.5 text-xs text-slate-400 tabular-nums">
-          <span className="flex items-center gap-1 text-slate-200">
-            <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400" />
-            <span className="font-semibold">
+      <div className="px-4 py-2.5 border-t border-white/[0.06] bg-[#08090e]/60 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5 text-[11px] text-zinc-400 font-mono tabular-nums">
+          <span className="flex items-center gap-1 text-zinc-200">
+            <Star className="w-3 h-3 text-amber-400 fill-amber-400" />
+            <span>
               {listing.rating_count > 0 ? listing.rating_avg.toFixed(1) : 'New'}
             </span>
           </span>
           {audienceCount && (
-            <span className="flex items-center gap-1 text-[11px] text-slate-400" title={`${audienceCount} ${audienceLabel}`}>
-              <Users className="w-3 h-3 text-slate-500" />
+            <span className="flex items-center gap-1 text-zinc-500" title={`${audienceCount} ${audienceLabel}`}>
+              <Users className="w-3 h-3" />
               {audienceCount}
             </span>
           )}
@@ -240,7 +238,7 @@ export default function ListingCard({ listing, onUpdate, rank }) {
         <div className="flex items-center gap-1.5">
           <Link
             to={`/listing/${listing.slug}`}
-            className="text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] text-slate-300 hover:text-white transition"
+            className="text-[11px] font-medium px-2.5 py-1 rounded-md bg-white/[0.04] hover:bg-white/[0.08] text-zinc-300 hover:text-white transition-colors"
           >
             Details
           </Link>
@@ -249,14 +247,14 @@ export default function ListingCard({ listing, onUpdate, rank }) {
               href={listing.invite_url || listing.website_url}
               target="_blank"
               rel="noreferrer"
-              className="text-xs font-semibold px-3 py-1.5 rounded-lg nova-gradient-btn text-white flex items-center gap-1"
+              className="text-[11px] font-semibold px-2.5 py-1 rounded-md nova-gradient-btn text-white flex items-center gap-0.5"
             >
               {listing.type === 'bot' || listing.type === 'app'
                 ? 'Add'
                 : listing.type === 'server'
                 ? 'Join'
                 : 'Visit'}
-              <ExternalLink className="w-3 h-3" />
+              <ArrowUpRight className="w-3 h-3" />
             </a>
           )}
         </div>

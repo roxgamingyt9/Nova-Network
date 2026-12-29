@@ -79,26 +79,26 @@ export default function DashboardPage() {
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-10 space-y-8 animate-fade-up">
       {/* User Profile Banner */}
-      <div className="glass-card rounded-3xl p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-6 border border-violet-500/25">
+      <div className="glass-card rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
         <div className="flex items-center gap-4">
           <img
             src={user.avatar}
             alt={user.username}
-            className="w-16 h-16 rounded-2xl object-cover border-2 border-violet-500/40 bg-slate-900"
+            className="w-14 h-14 rounded-xl object-cover ring-2 ring-white/10 bg-zinc-900"
           />
           <div>
             <div className="flex items-center gap-2">
-              <h1 className="text-2xl font-extrabold text-white">
+              <h1 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
                 {user.global_name || user.username}
               </h1>
               {(user.role === 'admin' || user.role === 'owner') && (
-                <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/30 flex items-center gap-1 capitalize">
+                <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-md bg-amber-500/15 text-amber-300 border border-amber-400/30 flex items-center gap-1 capitalize">
                   <Shield className="w-3 h-3" /> {user.role}
                 </span>
               )}
             </div>
-            <p className="text-xs text-slate-400 mt-0.5">
-              @{user.username} • Discord ID: {user.id}
+            <p className="text-xs font-mono text-zinc-400 mt-0.5">
+              @{user.username} • ID: {user.id}
             </p>
           </div>
         </div>
@@ -106,7 +106,7 @@ export default function DashboardPage() {
         <div className="flex flex-wrap gap-3">
           <Link
             to="/submit"
-            className="nova-gradient-btn px-5 py-2.5 rounded-xl text-sm font-bold text-white flex items-center gap-2"
+            className="nova-gradient-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-white flex items-center gap-2"
           >
             <PlusCircle className="w-4 h-4" />
             New Submission

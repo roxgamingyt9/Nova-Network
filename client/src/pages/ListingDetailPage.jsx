@@ -128,14 +128,14 @@ export default function ListingDetailPage() {
       </Link>
 
       {/* Main Header Card */}
-      <div className="glass-card rounded-3xl overflow-hidden border border-white/[0.1]">
-        <div className="relative h-48 sm:h-60 bg-gradient-to-r from-violet-900/50 via-indigo-900/40 to-sky-900/50">
+      <div className="glass-card rounded-2xl overflow-hidden border border-white/[0.08]">
+        <div className="relative h-44 sm:h-56 bg-gradient-to-br from-violet-950/40 via-[#10131c] to-blue-950/35 border-b border-white/[0.06]">
           {listing.banner_url && (
-            <img src={listing.banner_url} alt="" className="w-full h-full object-cover opacity-60" />
+            <img src={listing.banner_url} alt="" className="w-full h-full object-cover opacity-50" />
           )}
-          <div className="absolute inset-0 bg-gradient-to-t from-[#0c0e17] via-[#0c0e17]/30 to-transparent" />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#0b0d14] via-[#0b0d14]/35 to-transparent" />
           {listing.status !== 'approved' && (
-            <div className="absolute top-4 right-4 px-3 py-1 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-200 text-xs font-bold uppercase">
+            <div className="absolute top-4 right-4 px-3 py-1 rounded-lg bg-amber-500/15 border border-amber-400/30 text-amber-200 text-xs font-mono uppercase">
               Status: {listing.status}
             </div>
           )}
@@ -147,7 +147,7 @@ export default function ListingDetailPage() {
               <img
                 src={listing.icon_url}
                 alt={listing.name}
-                className="w-24 h-24 rounded-3xl object-cover ring-4 ring-[#0c0e17] bg-slate-900 shadow-2xl"
+                className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl object-cover ring-4 ring-[#0b0d14] bg-zinc-900 shadow-2xl"
               />
               <div>
                 <div className="flex flex-wrap items-center gap-2">

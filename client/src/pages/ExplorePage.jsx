@@ -96,18 +96,18 @@ export default function ExplorePage() {
 
         <form onSubmit={handleSearchSubmit} className="flex gap-2 w-full md:w-96">
           <div className="relative flex-1">
-            <Search className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={q}
               onChange={(e) => setQ(e.target.value)}
               placeholder="Filter by name, tag, keyword..."
-              className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-[#0e111b] border border-white/[0.09] text-sm text-white placeholder-slate-500 focus:outline-none focus:border-violet-500/60 transition"
+              className="w-full pl-10 pr-4 py-2 rounded-xl bg-[#0b0d13] border border-white/[0.08] text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-violet-500/50 transition-colors"
             />
           </div>
           <button
             type="submit"
-            className="nova-gradient-btn px-4 py-2.5 rounded-xl text-sm font-semibold text-white shrink-0"
+            className="nova-gradient-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-white shrink-0"
           >
             Search
           </button>

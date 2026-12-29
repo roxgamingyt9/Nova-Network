@@ -48,8 +48,8 @@ export default function LegalConsentModal() {
   const sections = activeTab === 'privacy' ? PRIVACY_SECTIONS : TERMS_SECTIONS;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md animate-fade-up">
-      <div className="relative w-full max-w-2xl rounded-2xl bg-[#0e111b] border border-white/10 shadow-2xl flex flex-col max-h-[90vh] overflow-hidden">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-sm animate-fade-in">
+      <div className="relative w-full max-w-2xl rounded-2xl bg-[#0b0d13] border border-white/10 shadow-2xl flex flex-col max-h-[90vh] overflow-hidden">
         {/* Header */}
         <div className="p-5 sm:p-6 border-b border-white/[0.08] flex items-start justify-between gap-4">
           <div className="flex items-center gap-3">
