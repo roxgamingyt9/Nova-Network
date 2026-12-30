@@ -45,17 +45,17 @@ function sendDiscordWebhook(webhookUrl, embed) {
   }).catch(() => {});
 }
 
-function formatListing(row, userId = null) {
+async function formatListing(row, userId = null) {
   if (!row) return null;
   let isFavorited = false;
   let hasVoted = false;
   let vote_next_at = null;
 
   if (userId) {
-    const fav = queryOne('SELECT id FROM favorites WHERE listing_id = ? AND user_id = ?', [row.id, userId]);
+    const fav = await queryOne('SELECT id FROM favorites WHERE listing_id = ? AND user_id = ?', [row.id, userId]);
     isFavorited = Boolean(fav);
     const twelveHoursAgo = new Date(Date.now() - 12 * 60 * 60 * 1000).toISOString();
-    const vote = queryOne(
+    const vote = await queryOne(
       'SELECT id, created_at FROM votes WHERE listing_id = ? AND user_id = ? AND created_at > ? ORDER BY created_at DESC LIMIT 1',
       [row.id, userId, twelveHoursAgo]
     );
@@ -112,17 +112,17 @@ function slugify(text) {
     .replace(/(^-|-$)+/g, '');
 }
 
-router.get('/categories', (req, res) => {
-  const rows = queryAll(
+router.get('/categories', async (req, res) => {
+  const rows = await queryAll(
     `SELECT category, COUNT(*) AS count FROM listings WHERE status = 'approved' GROUP BY category ORDER BY count DESC`
   );
-  const typeRows = queryAll(
+  const typeRows = await queryAll(
     `SELECT type, COUNT(*) AS count FROM listings WHERE status = 'approved' GROUP BY type`
   );
   res.json({ categories: rows, types: typeRows });
 });
 
-router.get('/', optionalAuth, (req, res) => {
+router.get('/', optionalAuth, async (req, res) => {
   const { type, category, q, sort = 'votes', featured, limit = '24', offset = '0' } = req.query;
 
   const conditions = ["l.status = 'approved'"];
@@ -158,9 +158,9 @@ router.get('/', optionalAuth, (req, res) => {
   const off = Math.max(parseInt(offset, 10) || 0, 0);
 
   const whereClause = conditions.join(' AND ');
-  const totalRow = queryOne(`SELECT COUNT(*) AS total FROM listings l WHERE ${whereClause}`, params);
+  const totalRow = await queryOne(`SELECT COUNT(*) AS total FROM listings l WHERE ${whereClause}`, params);
 
-  const rows = queryAll(
+  const rows = await queryAll(
     `SELECT l.*, u.username AS owner_username, u.global_name AS owner_global_name, u.avatar AS owner_avatar
      FROM listings l
      LEFT JOIN users u ON l.owner_id = u.id
@@ -170,14 +170,15 @@ router.get('/', optionalAuth, (req, res) => {
     [...params, lim, off]
   );
 
+  const listings = await Promise.all(rows.map((r) => formatListing(r, req.user?.id)));
   res.json({
-    listings: rows.map((r) => formatListing(r, req.user?.id)),
-    total: totalRow ? totalRow.total : 0
+    listings,
+    total: totalRow ? Number(totalRow.total) : 0
   });
 });
 
-router.get('/mine', requireAuth, (req, res) => {
-  const rows = queryAll(
+router.get('/mine', requireAuth, async (req, res) => {
+  const rows = await queryAll(
     `SELECT l.*, u.username AS owner_username, u.global_name AS owner_global_name, u.avatar AS owner_avatar
      FROM listings l
      LEFT JOIN users u ON l.owner_id = u.id
@@ -185,11 +186,12 @@ router.get('/mine', requireAuth, (req, res) => {
      ORDER BY l.created_at DESC`,
     [req.user.id]
   );
-  res.json({ listings: rows.map((r) => formatListing(r, req.user.id)) });
+  const listings = await Promise.all(rows.map((r) => formatListing(r, req.user.id)));
+  res.json({ listings });
 });
 
-router.get('/favorites', requireAuth, (req, res) => {
-  const rows = queryAll(
+router.get('/favorites', requireAuth, async (req, res) => {
+  const rows = await queryAll(
     `SELECT l.*, u.username AS owner_username, u.global_name AS owner_global_name, u.avatar AS owner_avatar
      FROM favorites f
      JOIN listings l ON f.listing_id = l.id
@@ -198,11 +200,12 @@ router.get('/favorites', requireAuth, (req, res) => {
      ORDER BY f.created_at DESC`,
     [req.user.id]
   );
-  res.json({ listings: rows.map((r) => formatListing(r, req.user.id)) });
+  const listings = await Promise.all(rows.map((r) => formatListing(r, req.user.id)));
+  res.json({ listings });
 });
 
-router.get('/:slug', optionalAuth, (req, res) => {
-  const row = queryOne(
+router.get('/:slug', optionalAuth, async (req, res) => {
+  const row = await queryOne(
     `SELECT l.*, u.username AS owner_username, u.global_name AS owner_global_name, u.avatar AS owner_avatar
      FROM listings l
      LEFT JOIN users u ON l.owner_id = u.id
@@ -223,20 +226,11 @@ router.get('/:slug', optionalAuth, (req, res) => {
   }
 
   if (row.status === 'approved') {
-    execute('UPDATE listings SET views_count = views_count + 1 WHERE id = ?', [row.id]);
+    await execute('UPDATE listings SET views_count = views_count + 1 WHERE id = ?', [row.id]);
     row.views_count = (row.views_count || 0) + 1;
   }
 
-  if (listing.webhook_url) {
-    sendDiscordWebhook(listing.webhook_url, {
-      title: `New ${numRating}★ Review on ${listing.name}`,
-      description: `"${String(comment).trim().slice(0, 200)}"\n\n— **${req.user.global_name || req.user.username}**`,
-      color: 0xd946ef,
-      timestamp: now
-    });
-  }
-
-  const reviews = queryAll(
+  const reviews = await queryAll(
     `SELECT r.*, u.username, u.global_name, u.avatar
      FROM reviews r
      JOIN users u ON r.user_id = u.id
@@ -246,12 +240,12 @@ router.get('/:slug', optionalAuth, (req, res) => {
   );
 
   res.json({
-    listing: formatListing(row, req.user?.id),
+    listing: await formatListing(row, req.user?.id),
     reviews
   });
 });
 
-router.post('/', requireAuth, (req, res) => {
+router.post('/', requireAuth, async (req, res) => {
   const {
     type,
     name,
@@ -297,7 +291,7 @@ router.post('/', requireAuth, (req, res) => {
   let baseSlug = slugify(name) || `listing-${Date.now()}`;
   let slug = baseSlug;
   let counter = 1;
-  while (queryOne('SELECT id FROM listings WHERE slug = ?', [slug])) {
+  while (await queryOne('SELECT id FROM listings WHERE slug = ?', [slug])) {
     slug = `${baseSlug}-${counter++}`;
   }
 
@@ -312,7 +306,7 @@ router.post('/', requireAuth, (req, res) => {
   const defaultIcon = `https://api.dicebear.com/9.x/shapes/svg?seed=${encodeURIComponent(name)}&backgroundColor=6366f1`;
   const now = new Date().toISOString();
 
-  const { lastInsertRowid } = execute(
+  const { lastInsertRowid } = await execute(
     `INSERT INTO listings (
       slug, type, name, tagline, description, category, tags_json,
       icon_url, banner_url, invite_url, website_url, support_url,
@@ -344,9 +338,9 @@ router.post('/', requireAuth, (req, res) => {
   );
 
   // Notify all admins of new submission
-  const admins = queryAll("SELECT id FROM users WHERE role = 'admin'");
+  const admins = await queryAll("SELECT id FROM users WHERE role = 'admin'");
   for (const admin of admins) {
-    execute(
+    await execute(
       `INSERT INTO notifications (user_id, type, title, message, link, is_read, created_at)
        VALUES (?, 'system', ?, ?, '/admin', 0, ?)`,
       [
@@ -358,17 +352,17 @@ router.post('/', requireAuth, (req, res) => {
     );
   }
 
-  const created = queryOne(
+  const created = await queryOne(
     `SELECT l.*, u.username AS owner_username, u.global_name AS owner_global_name, u.avatar AS owner_avatar
      FROM listings l LEFT JOIN users u ON l.owner_id = u.id WHERE l.id = ?`,
     [lastInsertRowid]
   );
 
-  res.status(201).json({ listing: formatListing(created, req.user.id) });
+  res.status(201).json({ listing: await formatListing(created, req.user.id) });
 });
 
-router.put('/:id', requireAuth, (req, res) => {
-  const listing = queryOne('SELECT * FROM listings WHERE id = ?', [req.params.id]);
+router.put('/:id', requireAuth, async (req, res) => {
+  const listing = await queryOne('SELECT * FROM listings WHERE id = ?', [req.params.id]);
   if (!listing) {
     return res.status(404).json({ error: 'Listing not found.' });
   }
@@ -403,7 +397,7 @@ router.put('/:id', requireAuth, (req, res) => {
         .slice(0, 6);
 
   const now = new Date().toISOString();
-  execute(
+  await execute(
     `UPDATE listings SET
       name = ?, tagline = ?, description = ?, category = ?, tags_json = ?,
       icon_url = ?, banner_url = ?, invite_url = ?, website_url = ?, support_url = ?,
@@ -426,16 +420,16 @@ router.put('/:id', requireAuth, (req, res) => {
     ]
   );
 
-  const updated = queryOne(
+  const updated = await queryOne(
     `SELECT l.*, u.username AS owner_username, u.global_name AS owner_global_name, u.avatar AS owner_avatar
      FROM listings l LEFT JOIN users u ON l.owner_id = u.id WHERE l.id = ?`,
     [listing.id]
   );
-  res.json({ listing: formatListing(updated, req.user.id) });
+  res.json({ listing: await formatListing(updated, req.user.id) });
 });
 
 router.post('/:id/sync-invite', requireAuth, async (req, res) => {
-  const listing = queryOne('SELECT * FROM listings WHERE id = ?', [req.params.id]);
+  const listing = await queryOne('SELECT * FROM listings WHERE id = ?', [req.params.id]);
   if (!listing) {
     return res.status(404).json({ error: 'Listing not found.' });
   }
@@ -447,7 +441,7 @@ router.post('/:id/sync-invite', requireAuth, async (req, res) => {
     return res.status(400).json({ error: 'Could not fetch live stats from that Discord invite link.' });
   }
 
-  execute(
+  await execute(
     'UPDATE listings SET member_count = ?, online_count = ?, icon_url = COALESCE(?, icon_url), updated_at = ? WHERE id = ?',
     [stats.member_count, stats.online_count, stats.icon_url, new Date().toISOString(), listing.id]
   );
@@ -455,8 +449,8 @@ router.post('/:id/sync-invite', requireAuth, async (req, res) => {
   res.json({ ok: true, member_count: stats.member_count, online_count: stats.online_count });
 });
 
-router.post('/:id/report', requireAuth, (req, res) => {
-  const listing = queryOne('SELECT * FROM listings WHERE id = ?', [req.params.id]);
+router.post('/:id/report', requireAuth, async (req, res) => {
+  const listing = await queryOne('SELECT * FROM listings WHERE id = ?', [req.params.id]);
   if (!listing) {
     return res.status(404).json({ error: 'Listing not found.' });
   }
@@ -464,33 +458,33 @@ router.post('/:id/report', requireAuth, (req, res) => {
   if (reason.length < 4) {
     return res.status(400).json({ error: 'Please provide a brief reason (at least 4 characters).' });
   }
-  execute(
+  await execute(
     "INSERT INTO reports (listing_id, reporter_id, reason, status, created_at) VALUES (?, ?, ?, 'open', ?)",
     [listing.id, req.user.id, reason, new Date().toISOString()]
   );
   res.json({ ok: true });
 });
 
-router.delete('/:id', requireAuth, (req, res) => {
-  const listing = queryOne('SELECT * FROM listings WHERE id = ?', [req.params.id]);
+router.delete('/:id', requireAuth, async (req, res) => {
+  const listing = await queryOne('SELECT * FROM listings WHERE id = ?', [req.params.id]);
   if (!listing) {
     return res.status(404).json({ error: 'Listing not found.' });
   }
   if (listing.owner_id !== req.user.id && !['admin', 'owner'].includes(req.user.role)) {
     return res.status(403).json({ error: 'You do not have permission to delete this listing.' });
   }
-  execute('DELETE FROM listings WHERE id = ?', [listing.id]);
+  await execute('DELETE FROM listings WHERE id = ?', [listing.id]);
   res.json({ ok: true });
 });
 
-router.post('/:id/vote', requireAuth, (req, res) => {
-  const listing = queryOne("SELECT * FROM listings WHERE id = ? AND status = 'approved'", [req.params.id]);
+router.post('/:id/vote', requireAuth, async (req, res) => {
+  const listing = await queryOne("SELECT * FROM listings WHERE id = ? AND status = 'approved'", [req.params.id]);
   if (!listing) {
     return res.status(404).json({ error: 'Approved listing not found.' });
   }
 
   const twelveHoursAgo = new Date(Date.now() - 12 * 60 * 60 * 1000).toISOString();
-  const recentVote = queryOne(
+  const recentVote = await queryOne(
     'SELECT id FROM votes WHERE listing_id = ? AND user_id = ? AND created_at > ?',
     [listing.id, req.user.id, twelveHoursAgo]
   );
@@ -500,15 +494,15 @@ router.post('/:id/vote', requireAuth, (req, res) => {
   }
 
   const now = new Date().toISOString();
-  execute('INSERT INTO votes (listing_id, user_id, created_at) VALUES (?, ?, ?)', [
+  await execute('INSERT INTO votes (listing_id, user_id, created_at) VALUES (?, ?, ?)', [
     listing.id,
     req.user.id,
     now
   ]);
-  execute('UPDATE listings SET votes_count = votes_count + 1 WHERE id = ?', [listing.id]);
+  await execute('UPDATE listings SET votes_count = votes_count + 1 WHERE id = ?', [listing.id]);
 
   if (listing.owner_id !== req.user.id) {
-    execute(
+    await execute(
       `INSERT INTO notifications (user_id, type, title, message, link, is_read, created_at)
        VALUES (?, 'vote', ?, ?, ?, 0, ?)`,
       [
@@ -530,28 +524,28 @@ router.post('/:id/vote', requireAuth, (req, res) => {
     });
   }
 
-  const updated = queryOne('SELECT votes_count FROM listings WHERE id = ?', [listing.id]);
+  const updated = await queryOne('SELECT votes_count FROM listings WHERE id = ?', [listing.id]);
   const vote_next_at = new Date(Date.now() + 12 * 60 * 60 * 1000).toISOString();
   res.json({ votes_count: updated.votes_count, hasVoted: true, vote_next_at });
 });
 
-router.post('/:id/favorite', requireAuth, (req, res) => {
-  const listing = queryOne("SELECT * FROM listings WHERE id = ? AND status = 'approved'", [req.params.id]);
+router.post('/:id/favorite', requireAuth, async (req, res) => {
+  const listing = await queryOne("SELECT * FROM listings WHERE id = ? AND status = 'approved'", [req.params.id]);
   if (!listing) {
     return res.status(404).json({ error: 'Approved listing not found.' });
   }
 
-  const existing = queryOne('SELECT id FROM favorites WHERE listing_id = ? AND user_id = ?', [
+  const existing = await queryOne('SELECT id FROM favorites WHERE listing_id = ? AND user_id = ?', [
     listing.id,
     req.user.id
   ]);
 
   if (existing) {
-    execute('DELETE FROM favorites WHERE id = ?', [existing.id]);
+    await execute('DELETE FROM favorites WHERE id = ?', [existing.id]);
     return res.json({ favorited: false });
   }
 
-  execute('INSERT INTO favorites (listing_id, user_id, created_at) VALUES (?, ?, ?)', [
+  await execute('INSERT INTO favorites (listing_id, user_id, created_at) VALUES (?, ?, ?)', [
     listing.id,
     req.user.id,
     new Date().toISOString()
@@ -559,8 +553,8 @@ router.post('/:id/favorite', requireAuth, (req, res) => {
   res.json({ favorited: true });
 });
 
-router.post('/:id/reviews', requireAuth, (req, res) => {
-  const listing = queryOne("SELECT * FROM listings WHERE id = ? AND status = 'approved'", [req.params.id]);
+router.post('/:id/reviews', requireAuth, async (req, res) => {
+  const listing = await queryOne("SELECT * FROM listings WHERE id = ? AND status = 'approved'", [req.params.id]);
   if (!listing) {
     return res.status(404).json({ error: 'Approved listing not found.' });
   }
@@ -575,37 +569,37 @@ router.post('/:id/reviews', requireAuth, (req, res) => {
   }
 
   const now = new Date().toISOString();
-  const existing = queryOne('SELECT id FROM reviews WHERE listing_id = ? AND user_id = ?', [
+  const existing = await queryOne('SELECT id FROM reviews WHERE listing_id = ? AND user_id = ?', [
     listing.id,
     req.user.id
   ]);
 
   if (existing) {
-    execute('UPDATE reviews SET rating = ?, comment = ?, updated_at = ? WHERE id = ?', [
+    await execute('UPDATE reviews SET rating = ?, comment = ?, updated_at = ? WHERE id = ?', [
       numRating,
       String(comment).trim(),
       now,
       existing.id
     ]);
   } else {
-    execute(
+    await execute(
       'INSERT INTO reviews (listing_id, user_id, rating, comment, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
       [listing.id, req.user.id, numRating, String(comment).trim(), now, now]
     );
   }
 
-  const stats = queryOne(
+  const stats = await queryOne(
     'SELECT AVG(rating) AS avg_rating, COUNT(*) AS cnt FROM reviews WHERE listing_id = ?',
     [listing.id]
   );
 
   const avg = stats && stats.avg_rating ? Number(Number(stats.avg_rating).toFixed(1)) : 0;
-  const cnt = stats ? stats.cnt : 0;
+  const cnt = stats ? Number(stats.cnt) : 0;
 
-  execute('UPDATE listings SET rating_avg = ?, rating_count = ? WHERE id = ?', [avg, cnt, listing.id]);
+  await execute('UPDATE listings SET rating_avg = ?, rating_count = ? WHERE id = ?', [avg, cnt, listing.id]);
 
   if (listing.owner_id !== req.user.id && !existing) {
-    execute(
+    await execute(
       `INSERT INTO notifications (user_id, type, title, message, link, is_read, created_at)
        VALUES (?, 'review', ?, ?, ?, 0, ?)`,
       [
@@ -618,11 +612,6 @@ router.post('/:id/reviews', requireAuth, (req, res) => {
     );
   }
 
-  if (row.status === 'approved') {
-    execute('UPDATE listings SET views_count = views_count + 1 WHERE id = ?', [row.id]);
-    row.views_count = (row.views_count || 0) + 1;
-  }
-
   if (listing.webhook_url) {
     sendDiscordWebhook(listing.webhook_url, {
       title: `New ${numRating}★ Review on ${listing.name}`,
@@ -632,7 +621,7 @@ router.post('/:id/reviews', requireAuth, (req, res) => {
     });
   }
 
-  const reviews = queryAll(
+  const reviews = await queryAll(
     `SELECT r.*, u.username, u.global_name, u.avatar
      FROM reviews r JOIN users u ON r.user_id = u.id
      WHERE r.listing_id = ? ORDER BY r.created_at DESC`,

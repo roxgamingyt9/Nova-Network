@@ -1,5 +1,5 @@
 const jwt = require('jsonwebtoken');
-const { queryOne, execute } = require('../db');
+const { queryOne, execute } = require('./db');
 
 const JWT_SECRET = process.env.JWT_SECRET || 'nova_network_dev_secret_key_2026';
 
@@ -11,7 +11,7 @@ function signToken(user) {
   );
 }
 
-function getBanStatus(user) {
+async function getBanStatus(user) {
   if (!user || !user.ban_type) return null;
   if (user.ban_type === 'kick') {
     return {
@@ -23,7 +23,7 @@ function getBanStatus(user) {
   if (user.banned_until) {
     const untilMs = new Date(user.banned_until).getTime();
     if (!Number.isNaN(untilMs) && untilMs <= Date.now()) {
-      execute(
+      await execute(
         'UPDATE users SET ban_type = NULL, ban_reason = NULL, banned_until = NULL WHERE id = ?',
         [user.id]
       );
@@ -37,7 +37,7 @@ function getBanStatus(user) {
   };
 }
 
-function getUserFromRequest(req) {
+async function getUserFromRequest(req) {
   let token = req.cookies?.nova_token;
   if (!token && req.headers?.authorization) {
     const authHeader = String(req.headers.authorization);
@@ -48,16 +48,16 @@ function getUserFromRequest(req) {
   if (!token) return null;
   try {
     const decoded = jwt.verify(token, JWT_SECRET);
-    const user = queryOne('SELECT * FROM users WHERE id = ?', [decoded.id]);
+    const user = await queryOne('SELECT * FROM users WHERE id = ?', [decoded.id]);
     if (!user) return null;
 
     const nowMs = Date.now();
     const lastMs = user.last_seen_at ? new Date(user.last_seen_at).getTime() : 0;
     if (!lastMs || nowMs - lastMs > 60 * 1000) {
-      execute('UPDATE users SET last_seen_at = ? WHERE id = ?', [new Date(nowMs).toISOString(), user.id]);
+      await execute('UPDATE users SET last_seen_at = ? WHERE id = ?', [new Date(nowMs).toISOString(), user.id]);
     }
 
-    const _ban = getBanStatus(user);
+    const _ban = await getBanStatus(user);
     return {
       ...user,
       guilds: JSON.parse(user.guilds_json || '[]'),
@@ -68,13 +68,13 @@ function getUserFromRequest(req) {
   }
 }
 
-function optionalAuth(req, res, next) {
-  req.user = getUserFromRequest(req);
+async function optionalAuth(req, res, next) {
+  req.user = await getUserFromRequest(req);
   next();
 }
 
-function requireAuth(req, res, next) {
-  const user = getUserFromRequest(req);
+async function requireAuth(req, res, next) {
+  const user = await getUserFromRequest(req);
   if (!user) {
     return res.status(401).json({ error: 'Authentication required. Please log in with Discord.' });
   }
@@ -89,8 +89,8 @@ function requireAuth(req, res, next) {
   next();
 }
 
-function requireAdmin(req, res, next) {
-  const user = getUserFromRequest(req);
+async function requireAdmin(req, res, next) {
+  const user = await getUserFromRequest(req);
   if (!user) {
     return res.status(401).json({ error: 'Authentication required.' });
   }

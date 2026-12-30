@@ -18,6 +18,7 @@ async function request(url, options = {}) {
 }
 
 export const api = {
+  getSiteStatus: () => request('/api/site/status'),
   getAuthConfig: () => request('/api/auth/config'),
   getMe: () => request('/api/auth/me'),
   demoLogin: (role = 'user', accessKey = '') =>
@@ -70,5 +71,7 @@ export const api = {
     request(`/api/admin/users/${id}/role`, { method: 'POST', body: JSON.stringify({ role }) }),
   getAdminReports: () => request('/api/admin/reports'),
   resolveReport: (id, action = 'dismiss') =>
-    request(`/api/admin/reports/${id}/resolve`, { method: 'POST', body: JSON.stringify({ action }) })
+    request(`/api/admin/reports/${id}/resolve`, { method: 'POST', body: JSON.stringify({ action }) }),
+  updateSiteSettings: (payload) =>
+    request('/api/admin/site-settings', { method: 'PUT', body: JSON.stringify(payload) })
 };

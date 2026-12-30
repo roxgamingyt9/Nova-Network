@@ -16,7 +16,8 @@ import {
   UserX,
   Crown,
   Activity,
-  Search
+  Search,
+  Megaphone
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -43,22 +44,33 @@ export default function AdminPage() {
   const [modPermanent, setModPermanent] = useState(false);
   const [modReason, setModReason] = useState('');
 
+  const [siteAnnouncement, setSiteAnnouncement] = useState('');
+  const [siteAnnouncementType, setSiteAnnouncementType] = useState('promo');
+  const [maintenanceMode, setMaintenanceMode] = useState(false);
+  const [maintenanceMsg, setMaintenanceMsg] = useState('');
+  const [savingSite, setSavingSite] = useState(false);
+
   const isStaff = user && ['admin', 'owner'].includes(user.role);
 
   const loadAdmin = useCallback(async () => {
     if (!isStaff) return;
     setLoading(true);
     try {
-      const [statsRes, listRes, usersRes, reportsRes] = await Promise.all([
+      const [statsRes, listRes, usersRes, reportsRes, siteRes] = await Promise.all([
         api.getAdminStats(),
         api.getAdminListings(statusFilter === 'all' ? '' : statusFilter),
         api.getAdminUsers(),
-        api.getAdminReports()
+        api.getAdminReports(),
+        api.getSiteStatus()
       ]);
       setStats(statsRes);
       setListings(listRes.listings || []);
       setUsersList(usersRes.users || []);
       setReports(reportsRes.reports || []);
+      setSiteAnnouncement(siteRes.announcement_text || '');
+      setSiteAnnouncementType(siteRes.announcement_type || 'promo');
+      setMaintenanceMode(Boolean(siteRes.maintenance_mode));
+      setMaintenanceMsg(siteRes.maintenance_message || '');
     } catch (err) {
       addToast(err.message, 'error');
     } finally {
@@ -181,6 +193,24 @@ export default function AdminPage() {
       loadAdmin();
     } catch (err) {
       addToast(err.message, 'error');
+    }
+  };
+
+  const handleSaveSiteSettings = async (e) => {
+    e.preventDefault();
+    try {
+      setSavingSite(true);
+      await api.updateSiteSettings({
+        announcement_text: siteAnnouncement,
+        announcement_type: siteAnnouncementType,
+        maintenance_mode: maintenanceMode,
+        maintenance_message: maintenanceMsg
+      });
+      addToast('Site announcement & maintenance settings updated! Refresh to preview.', 'success');
+    } catch (err) {
+      addToast(err.message, 'error');
+    } finally {
+      setSavingSite(false);
     }
   };
 
@@ -317,6 +347,19 @@ export default function AdminPage() {
           <Flag className="w-3.5 h-3.5" />
           Reports ({reports.filter((r) => r.status === 'open').length} open)
         </button>
+        {user.role === 'owner' && (
+          <button
+            onClick={() => setSection('site')}
+            className={`px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition ${
+              section === 'site'
+                ? 'nova-gradient-btn text-white'
+                : 'bg-white/[0.04] hover:bg-white/[0.08] text-zinc-300 border border-white/[0.08]'
+            }`}
+          >
+            <Megaphone className="w-3.5 h-3.5 text-fuchsia-400" />
+            Site Controls
+          </button>
+        )}
       </div>
 
       {/* SECTION: USERS & MODERATION */}
@@ -631,6 +674,85 @@ export default function AdminPage() {
             ))
           )}
         </div>
+      )}
+
+      {/* SECTION: SITE CONTROLS (OWNER ONLY) */}
+      {section === 'site' && user.role === 'owner' && (
+        <form onSubmit={handleSaveSiteSettings} className="surface-panel rounded-2xl p-6 space-y-5 max-w-2xl">
+          <div className="space-y-1">
+            <h2 className="text-lg font-bold text-white">Announcement Banner &amp; Maintenance Mode</h2>
+            <p className="text-xs text-zinc-400">
+              Broadcast a live banner across NOVA NETWORK or temporarily lock the site for maintenance.
+            </p>
+          </div>
+
+          <div className="space-y-3">
+            <div>
+              <label className="block text-xs font-semibold text-zinc-300 mb-1.5">
+                Announcement Banner Text (leave blank to hide)
+              </label>
+              <input
+                type="text"
+                value={siteAnnouncement}
+                onChange={(e) => setSiteAnnouncement(e.target.value)}
+                placeholder="e.g. NOVA NETWORK v2.0 is live! Submit your bots & servers now."
+                className="w-full rounded-xl bg-[#07040F] border border-white/15 px-3.5 py-2.5 text-sm text-white"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-zinc-300 mb-1.5">Banner Style</label>
+              <select
+                value={siteAnnouncementType}
+                onChange={(e) => setSiteAnnouncementType(e.target.value)}
+                className="rounded-xl bg-[#07040F] border border-white/15 px-3.5 py-2 text-sm text-white"
+              >
+                <option value="promo">Purple Promo</option>
+                <option value="info">Blue Info</option>
+                <option value="warning">Amber Warning</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="pt-4 border-t border-white/[0.08] space-y-3">
+            <label className="flex items-center justify-between gap-3 cursor-pointer">
+              <div>
+                <div className="text-sm font-bold text-white">Maintenance Mode</div>
+                <div className="text-xs text-zinc-400">
+                  Only Owners &amp; Admins can access the site while enabled.
+                </div>
+              </div>
+              <input
+                type="checkbox"
+                checked={maintenanceMode}
+                onChange={(e) => setMaintenanceMode(e.target.checked)}
+                className="w-5 h-5 accent-fuchsia-500 cursor-pointer"
+              />
+            </label>
+
+            <div>
+              <label className="block text-xs font-semibold text-zinc-300 mb-1.5">
+                Maintenance Message
+              </label>
+              <textarea
+                rows={2}
+                value={maintenanceMsg}
+                onChange={(e) => setMaintenanceMsg(e.target.value)}
+                className="w-full rounded-xl bg-[#07040F] border border-white/15 p-3 text-sm text-white"
+              />
+            </div>
+          </div>
+
+          <div className="flex justify-end">
+            <button
+              disabled={savingSite}
+              type="submit"
+              className="nova-gradient-btn px-6 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-white disabled:opacity-50"
+            >
+              {savingSite ? 'Saving...' : 'Save Site Controls'}
+            </button>
+          </div>
+        </form>
       )}
 
       {/* Moderate User Modal (Ban / Timeout / Kick) */}

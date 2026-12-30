@@ -41,13 +41,13 @@ router.get('/config', (req, res) => {
   });
 });
 
-router.get('/me', optionalAuth, (req, res) => {
+router.get('/me', optionalAuth, async (req, res) => {
   if (!req.user) {
     return res.json({ user: null, unreadNotifications: 0, banned: false, ban: null });
   }
   if (req.user._ban) {
     if (req.user._ban.ban_type === 'kick') {
-      execute(
+      await execute(
         'UPDATE users SET ban_type = NULL, ban_reason = NULL, banned_until = NULL WHERE id = ?',
         [req.user.id]
       );
@@ -66,13 +66,13 @@ router.get('/me', optionalAuth, (req, res) => {
       ban: req.user._ban
     });
   }
-  const unreadRow = queryOne(
+  const unreadRow = await queryOne(
     'SELECT COUNT(*) AS count FROM notifications WHERE user_id = ? AND is_read = 0',
     [req.user.id]
   );
   res.json({
     user: sanitizeUser(req.user),
-    unreadNotifications: unreadRow ? unreadRow.count : 0,
+    unreadNotifications: unreadRow ? Number(unreadRow.count) : 0,
     banned: false,
     ban: null
   });
@@ -164,7 +164,7 @@ async function completeDiscordLogin(accessToken, req, res) {
       .filter(Boolean)
   ];
 
-  const existing = queryOne('SELECT * FROM users WHERE id = ?', [profile.id]);
+  const existing = await queryOne('SELECT * FROM users WHERE id = ?', [profile.id]);
   const isOwner = ownerUsernames.includes(String(profile.username || '').toLowerCase());
   const role = isOwner
     ? 'owner'
@@ -175,7 +175,7 @@ async function completeDiscordLogin(accessToken, req, res) {
   const now = new Date().toISOString();
 
   if (existing) {
-    execute(
+    await execute(
       `UPDATE users SET username = ?, global_name = ?, avatar = ?, role = ?, guilds_json = ?, updated_at = ? WHERE id = ?`,
       [
         profile.username,
@@ -188,7 +188,7 @@ async function completeDiscordLogin(accessToken, req, res) {
       ]
     );
   } else {
-    execute(
+    await execute(
       `INSERT INTO users (id, username, global_name, avatar, email, role, guilds_json, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
@@ -205,7 +205,7 @@ async function completeDiscordLogin(accessToken, req, res) {
     );
   }
 
-  const updatedUser = queryOne('SELECT * FROM users WHERE id = ?', [profile.id]);
+  const updatedUser = await queryOne('SELECT * FROM users WHERE id = ?', [profile.id]);
   const token = signToken(updatedUser);
   res.cookie('nova_token', token, getCookieOptions(req));
   return token;
@@ -329,7 +329,7 @@ router.get('/discord/callback', async (req, res) => {
 });
 
 // Demo / Sandbox & Key-Protected Admin/Owner Login
-router.post('/demo', (req, res) => {
+router.post('/demo', async (req, res) => {
   const { role = 'user', accessKey = '' } = req.body || {};
 
   const ADMIN_ACCESS_KEY = process.env.ADMIN_ACCESS_KEY || 'rip_roxrip_vini08';
@@ -352,10 +352,10 @@ router.post('/demo', (req, res) => {
     const staffId = role === 'owner' ? '100000000000000000' : '100000000000000001';
     const staffUsername = role === 'owner' ? 'nova_owner' : 'nova_admin';
     const staffName = role === 'owner' ? 'NOVA Owner' : 'NOVA Admin';
-    user = queryOne('SELECT * FROM users WHERE id = ?', [staffId]);
+    user = await queryOne('SELECT * FROM users WHERE id = ?', [staffId]);
     if (!user) {
       const now = new Date().toISOString();
-      execute(
+      await execute(
         `INSERT INTO users (id, username, global_name, avatar, email, role, guilds_json, created_at, updated_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
@@ -372,7 +372,7 @@ router.post('/demo', (req, res) => {
           now
         ]
       );
-      user = queryOne('SELECT * FROM users WHERE id = ?', [staffId]);
+      user = await queryOne('SELECT * FROM users WHERE id = ?', [staffId]);
     }
   } else {
     return res.status(403).json({ error: 'Please sign in with your Discord account.' });
@@ -382,7 +382,7 @@ router.post('/demo', (req, res) => {
     return res.status(404).json({ error: 'Account not found.' });
   }
 
-  const ban = getBanStatus(user);
+  const ban = await getBanStatus(user);
   if (ban && ban.ban_type !== 'kick') {
     const token = signToken(user);
     res.cookie('nova_token', token, getCookieOptions(req));
@@ -390,7 +390,7 @@ router.post('/demo', (req, res) => {
   }
 
   if (ban && ban.ban_type === 'kick') {
-    execute(
+    await execute(
       'UPDATE users SET ban_type = NULL, ban_reason = NULL, banned_until = NULL WHERE id = ?',
       [user.id]
     );
@@ -399,7 +399,7 @@ router.post('/demo', (req, res) => {
   const token = signToken(user);
   res.cookie('nova_token', token, getCookieOptions(req));
 
-  const unreadRow = queryOne(
+  const unreadRow = await queryOne(
     'SELECT COUNT(*) AS count FROM notifications WHERE user_id = ? AND is_read = 0',
     [user.id]
   );
@@ -407,7 +407,7 @@ router.post('/demo', (req, res) => {
   res.json({
     user: sanitizeUser(user),
     token,
-    unreadNotifications: unreadRow ? unreadRow.count : 0
+    unreadNotifications: unreadRow ? Number(unreadRow.count) : 0
   });
 });
 

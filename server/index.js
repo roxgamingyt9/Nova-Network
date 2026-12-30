@@ -4,7 +4,7 @@ const cookieParser = require('cookie-parser');
 const path = require('path');
 const fs = require('fs');
 
-const { initDb } = require('./db');
+const { initDb, queryAll, USE_POSTGRES } = require('./db');
 const { seedDatabase } = require('./seed');
 const authRoutes = require('./routes/auth');
 const listingsRoutes = require('./routes/listings');
@@ -15,7 +15,7 @@ const PORT = process.env.PORT || 3000;
 
 async function startServer() {
   await initDb();
-  seedDatabase();
+  await seedDatabase();
 
   const app = express();
   app.set('trust proxy', 1);
@@ -23,7 +23,33 @@ async function startServer() {
   app.use(cookieParser());
 
   app.get('/api/health', (req, res) => {
-    res.json({ status: 'ok', service: 'NOVA NETWORK' });
+    res.json({
+      status: 'ok',
+      service: 'NOVA NETWORK',
+      database: USE_POSTGRES ? 'postgresql' : 'sqlite'
+    });
+  });
+
+  app.get('/api/site/status', async (req, res) => {
+    try {
+      const rows = await queryAll('SELECT key, value FROM site_settings');
+      const map = Object.fromEntries(rows.map((r) => [r.key, r.value]));
+      res.json({
+        announcement_text: map.announcement_text || '',
+        announcement_type: map.announcement_type || 'promo',
+        maintenance_mode: map.maintenance_mode === 'true',
+        maintenance_message:
+          map.maintenance_message ||
+          'NOVA NETWORK is currently undergoing scheduled maintenance. Please check back shortly.'
+      });
+    } catch {
+      res.json({
+        announcement_text: '',
+        announcement_type: 'promo',
+        maintenance_mode: false,
+        maintenance_message: ''
+      });
+    }
   });
 
   app.use('/api/auth', authRoutes);

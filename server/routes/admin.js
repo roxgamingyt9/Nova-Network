@@ -6,24 +6,65 @@ const router = express.Router();
 
 router.use(requireAdmin);
 
-router.get('/stats', (req, res) => {
-  const users = queryOne('SELECT COUNT(*) AS count FROM users')?.count || 0;
-  const total = queryOne('SELECT COUNT(*) AS count FROM listings')?.count || 0;
-  const pending = queryOne("SELECT COUNT(*) AS count FROM listings WHERE status = 'pending'")?.count || 0;
-  const approved = queryOne("SELECT COUNT(*) AS count FROM listings WHERE status = 'approved'")?.count || 0;
-  const rejected = queryOne("SELECT COUNT(*) AS count FROM listings WHERE status = 'rejected'")?.count || 0;
-  const votes = queryOne('SELECT COALESCE(SUM(votes_count), 0) AS total FROM listings')?.total || 0;
-  const views = queryOne('SELECT COALESCE(SUM(views_count), 0) AS total FROM listings')?.total || 0;
-  const reviews = queryOne('SELECT COUNT(*) AS count FROM reviews')?.count || 0;
-  const openReports = queryOne("SELECT COUNT(*) AS count FROM reports WHERE status = 'open'")?.count || 0;
+router.put('/site-settings', async (req, res) => {
+  if (req.user.role !== 'owner') {
+    return res.status(403).json({ error: 'Only Owners can update site announcement and maintenance settings.' });
+  }
+
+  const {
+    announcement_text = '',
+    announcement_type = 'promo',
+    maintenance_mode = false,
+    maintenance_message = ''
+  } = req.body || {};
+
+  const entries = [
+    ['announcement_text', String(announcement_text).trim()],
+    ['announcement_type', ['info', 'promo', 'warning'].includes(announcement_type) ? announcement_type : 'promo'],
+    ['maintenance_mode', maintenance_mode ? 'true' : 'false'],
+    [
+      'maintenance_message',
+      String(maintenance_message).trim() ||
+        'NOVA NETWORK is currently undergoing scheduled maintenance. Please check back shortly.'
+    ]
+  ];
+
+  for (const [k, v] of entries) {
+    const existing = await queryOne('SELECT key FROM site_settings WHERE key = ?', [k]);
+    if (existing) {
+      await execute('UPDATE site_settings SET value = ? WHERE key = ?', [v, k]);
+    } else {
+      await execute('INSERT INTO site_settings (key, value) VALUES (?, ?)', [k, v]);
+    }
+  }
+
+  res.json({
+    ok: true,
+    announcement_text: entries[0][1],
+    announcement_type: entries[1][1],
+    maintenance_mode: entries[2][1] === 'true',
+    maintenance_message: entries[3][1]
+  });
+});
+
+router.get('/stats', async (req, res) => {
+  const users = Number((await queryOne('SELECT COUNT(*) AS count FROM users'))?.count || 0);
+  const total = Number((await queryOne('SELECT COUNT(*) AS count FROM listings'))?.count || 0);
+  const pending = Number((await queryOne("SELECT COUNT(*) AS count FROM listings WHERE status = 'pending'"))?.count || 0);
+  const approved = Number((await queryOne("SELECT COUNT(*) AS count FROM listings WHERE status = 'approved'"))?.count || 0);
+  const rejected = Number((await queryOne("SELECT COUNT(*) AS count FROM listings WHERE status = 'rejected'"))?.count || 0);
+  const votes = Number((await queryOne('SELECT COALESCE(SUM(votes_count), 0) AS total FROM listings'))?.total || 0);
+  const views = Number((await queryOne('SELECT COALESCE(SUM(views_count), 0) AS total FROM listings'))?.total || 0);
+  const reviews = Number((await queryOne('SELECT COUNT(*) AS count FROM reviews'))?.count || 0);
+  const openReports = Number((await queryOne("SELECT COUNT(*) AS count FROM reports WHERE status = 'open'"))?.count || 0);
 
   const fiveMinsAgo = new Date(Date.now() - 5 * 60 * 1000).toISOString();
   const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-  const activeNow = queryOne('SELECT COUNT(*) AS count FROM users WHERE last_seen_at > ?', [fiveMinsAgo])?.count || 0;
-  const activeToday = queryOne('SELECT COUNT(*) AS count FROM users WHERE last_seen_at > ?', [oneDayAgo])?.count || 0;
-  const bannedCount = queryOne("SELECT COUNT(*) AS count FROM users WHERE ban_type IN ('ban', 'timeout')")?.count || 0;
-  const botsCount = queryOne("SELECT COUNT(*) AS count FROM listings WHERE type = 'bot'")?.count || 0;
-  const serversCount = queryOne("SELECT COUNT(*) AS count FROM listings WHERE type = 'server'")?.count || 0;
+  const activeNow = Number((await queryOne('SELECT COUNT(*) AS count FROM users WHERE last_seen_at > ?', [fiveMinsAgo]))?.count || 0);
+  const activeToday = Number((await queryOne('SELECT COUNT(*) AS count FROM users WHERE last_seen_at > ?', [oneDayAgo]))?.count || 0);
+  const bannedCount = Number((await queryOne("SELECT COUNT(*) AS count FROM users WHERE ban_type IN ('ban', 'timeout')"))?.count || 0);
+  const botsCount = Number((await queryOne("SELECT COUNT(*) AS count FROM listings WHERE type = 'bot'"))?.count || 0);
+  const serversCount = Number((await queryOne("SELECT COUNT(*) AS count FROM listings WHERE type = 'server'"))?.count || 0);
 
   res.json({
     users,
@@ -43,17 +84,18 @@ router.get('/stats', (req, res) => {
   });
 });
 
-router.get('/users', (req, res) => {
-  const rows = queryAll(
+router.get('/users', async (req, res) => {
+  const rows = await queryAll(
     `SELECT id, username, global_name, avatar, role, guilds_json, ban_type, ban_reason, banned_until, last_seen_at, created_at
      FROM users
      ORDER BY CASE role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END, COALESCE(last_seen_at, created_at) DESC`
   );
 
-  const users = rows.map((u) => {
+  const users = [];
+  for (const u of rows) {
     const guilds = JSON.parse(u.guilds_json || '[]');
-    const activeBan = getBanStatus(u);
-    return {
+    const activeBan = await getBanStatus(u);
+    users.push({
       id: u.id,
       username: u.username,
       global_name: u.global_name,
@@ -65,14 +107,14 @@ router.get('/users', (req, res) => {
       banned_until: activeBan ? activeBan.banned_until : null,
       last_seen_at: u.last_seen_at,
       created_at: u.created_at
-    };
-  });
+    });
+  }
 
   res.json({ users });
 });
 
-router.post('/users/:id/moderate', (req, res) => {
-  const target = queryOne('SELECT * FROM users WHERE id = ?', [req.params.id]);
+router.post('/users/:id/moderate', async (req, res) => {
+  const target = await queryOne('SELECT * FROM users WHERE id = ?', [req.params.id]);
   if (!target) {
     return res.status(404).json({ error: 'User not found.' });
   }
@@ -92,7 +134,7 @@ router.post('/users/:id/moderate', (req, res) => {
   }
 
   if (action === 'unban') {
-    execute(
+    await execute(
       'UPDATE users SET ban_type = NULL, ban_reason = NULL, banned_until = NULL WHERE id = ?',
       [target.id]
     );
@@ -115,7 +157,7 @@ router.post('/users/:id/moderate', (req, res) => {
     bannedUntil = new Date(Date.now() + mins * 60 * 1000).toISOString();
   }
 
-  execute(
+  await execute(
     'UPDATE users SET ban_type = ?, ban_reason = ?, banned_until = ? WHERE id = ?',
     [action, cleanReason, bannedUntil, target.id]
   );
@@ -129,11 +171,11 @@ router.post('/users/:id/moderate', (req, res) => {
   });
 });
 
-router.post('/users/:id/role', (req, res) => {
+router.post('/users/:id/role', async (req, res) => {
   if (req.user.role !== 'owner') {
     return res.status(403).json({ error: 'Only Owners can change user roles.' });
   }
-  const target = queryOne('SELECT * FROM users WHERE id = ?', [req.params.id]);
+  const target = await queryOne('SELECT * FROM users WHERE id = ?', [req.params.id]);
   if (!target) {
     return res.status(404).json({ error: 'User not found.' });
   }
@@ -145,7 +187,7 @@ router.post('/users/:id/role', (req, res) => {
     return res.status(400).json({ error: 'Role must be user or admin.' });
   }
 
-  execute('UPDATE users SET role = ?, updated_at = ? WHERE id = ?', [
+  await execute('UPDATE users SET role = ?, updated_at = ? WHERE id = ?', [
     role,
     new Date().toISOString(),
     target.id
@@ -154,8 +196,8 @@ router.post('/users/:id/role', (req, res) => {
   res.json({ ok: true, role });
 });
 
-router.get('/reports', (req, res) => {
-  const rows = queryAll(
+router.get('/reports', async (req, res) => {
+  const rows = await queryAll(
     `SELECT r.*, l.name AS listing_name, l.slug AS listing_slug, l.type AS listing_type,
             u.username AS reporter_username, u.global_name AS reporter_global_name
      FROM reports r
@@ -166,20 +208,20 @@ router.get('/reports', (req, res) => {
   res.json({ reports: rows });
 });
 
-router.post('/reports/:id/resolve', (req, res) => {
-  const report = queryOne('SELECT * FROM reports WHERE id = ?', [req.params.id]);
+router.post('/reports/:id/resolve', async (req, res) => {
+  const report = await queryOne('SELECT * FROM reports WHERE id = ?', [req.params.id]);
   if (!report) {
     return res.status(404).json({ error: 'Report not found.' });
   }
   const { action = 'dismiss' } = req.body || {};
   if (action === 'delete_listing') {
-    execute('DELETE FROM listings WHERE id = ?', [report.listing_id]);
+    await execute('DELETE FROM listings WHERE id = ?', [report.listing_id]);
   }
-  execute("UPDATE reports SET status = 'resolved' WHERE id = ?", [report.id]);
+  await execute("UPDATE reports SET status = 'resolved' WHERE id = ?", [report.id]);
   res.json({ ok: true });
 });
 
-router.get('/listings', (req, res) => {
+router.get('/listings', async (req, res) => {
   const { status } = req.query;
   let where = '';
   const params = [];
@@ -188,7 +230,7 @@ router.get('/listings', (req, res) => {
     params.push(status);
   }
 
-  const rows = queryAll(
+  const rows = await queryAll(
     `SELECT l.*, u.username AS owner_username, u.global_name AS owner_global_name, u.avatar AS owner_avatar
      FROM listings l
      LEFT JOIN users u ON l.owner_id = u.id
@@ -206,19 +248,19 @@ router.get('/listings', (req, res) => {
   res.json({ listings });
 });
 
-router.post('/listings/:id/approve', (req, res) => {
-  const listing = queryOne('SELECT * FROM listings WHERE id = ?', [req.params.id]);
+router.post('/listings/:id/approve', async (req, res) => {
+  const listing = await queryOne('SELECT * FROM listings WHERE id = ?', [req.params.id]);
   if (!listing) {
     return res.status(404).json({ error: 'Listing not found.' });
   }
 
   const now = new Date().toISOString();
-  execute(
+  await execute(
     "UPDATE listings SET status = 'approved', rejection_reason = NULL, updated_at = ? WHERE id = ?",
     [now, listing.id]
   );
 
-  execute(
+  await execute(
     `INSERT INTO notifications (user_id, type, title, message, link, is_read, created_at)
      VALUES (?, 'approval', ?, ?, ?, 0, ?)`,
     [
@@ -233,8 +275,8 @@ router.post('/listings/:id/approve', (req, res) => {
   res.json({ ok: true, status: 'approved' });
 });
 
-router.post('/listings/:id/reject', (req, res) => {
-  const listing = queryOne('SELECT * FROM listings WHERE id = ?', [req.params.id]);
+router.post('/listings/:id/reject', async (req, res) => {
+  const listing = await queryOne('SELECT * FROM listings WHERE id = ?', [req.params.id]);
   if (!listing) {
     return res.status(404).json({ error: 'Listing not found.' });
   }
@@ -242,12 +284,12 @@ router.post('/listings/:id/reject', (req, res) => {
   const reason = String(req.body?.reason || 'Does not meet platform guidelines.').trim();
   const now = new Date().toISOString();
 
-  execute(
+  await execute(
     "UPDATE listings SET status = 'rejected', rejection_reason = ?, featured = 0, updated_at = ? WHERE id = ?",
     [reason, now, listing.id]
   );
 
-  execute(
+  await execute(
     `INSERT INTO notifications (user_id, type, title, message, link, is_read, created_at)
      VALUES (?, 'rejection', ?, ?, '/dashboard', 0, ?)`,
     [
@@ -261,14 +303,14 @@ router.post('/listings/:id/reject', (req, res) => {
   res.json({ ok: true, status: 'rejected', rejection_reason: reason });
 });
 
-router.post('/listings/:id/feature', (req, res) => {
-  const listing = queryOne('SELECT * FROM listings WHERE id = ?', [req.params.id]);
+router.post('/listings/:id/feature', async (req, res) => {
+  const listing = await queryOne('SELECT * FROM listings WHERE id = ?', [req.params.id]);
   if (!listing) {
     return res.status(404).json({ error: 'Listing not found.' });
   }
 
   const nextFeatured = listing.featured ? 0 : 1;
-  execute('UPDATE listings SET featured = ?, updated_at = ? WHERE id = ?', [
+  await execute('UPDATE listings SET featured = ?, updated_at = ? WHERE id = ?', [
     nextFeatured,
     new Date().toISOString(),
     listing.id

@@ -1,13 +1,16 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import { ToastProvider } from './context/ToastContext';
+import { api } from './lib/api';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import LoginModal from './components/LoginModal';
 import LegalConsentModal from './components/LegalConsentModal';
 import SecurityGateModal from './components/SecurityGateModal';
 import BannedScreen from './components/BannedScreen';
+import AnnouncementBanner from './components/AnnouncementBanner';
+import MaintenanceScreen from './components/MaintenanceScreen';
 import HomePage from './pages/HomePage';
 import ExplorePage from './pages/ExplorePage';
 import ListingDetailPage from './pages/ListingDetailPage';
@@ -20,12 +23,30 @@ export default function App() {
   const [humanGatePassed, setHumanGatePassed] = useState(
     () => sessionStorage.getItem('nova_human_verified') === '1'
   );
+  const [siteStatus, setSiteStatus] = useState({
+    announcement_text: '',
+    announcement_type: 'promo',
+    maintenance_mode: false,
+    maintenance_message: ''
+  });
+  const [bannerDismissed, setBannerDismissed] = useState(false);
+
+  useEffect(() => {
+    api.getSiteStatus().then(setSiteStatus).catch(() => {});
+  }, []);
 
   return (
     <BrowserRouter>
       <ToastProvider>
         <AuthProvider>
           <div className="min-h-screen flex flex-col">
+            {!bannerDismissed && (
+              <AnnouncementBanner
+                announcement={siteStatus.announcement_text}
+                type={siteStatus.announcement_type}
+                onDismiss={() => setBannerDismissed(true)}
+              />
+            )}
             <Navbar />
             <main className="flex-1">
               <Routes>
@@ -39,6 +60,9 @@ export default function App() {
               </Routes>
             </main>
             <Footer />
+            {siteStatus.maintenance_mode && (
+              <MaintenanceScreen message={siteStatus.maintenance_message} />
+            )}
             <BannedScreen />
             <SecurityGateModal
               open={!humanGatePassed}
