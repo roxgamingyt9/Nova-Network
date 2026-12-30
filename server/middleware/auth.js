@@ -1,5 +1,5 @@
 const jwt = require('jsonwebtoken');
-const { queryOne, execute } = require('./db');
+const { queryOne, execute } = require('../db');
 
 const JWT_SECRET = process.env.JWT_SECRET || 'nova_network_dev_secret_key_2026';
 
