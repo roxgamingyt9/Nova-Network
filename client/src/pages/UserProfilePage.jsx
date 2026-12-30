@@ -3,6 +3,7 @@ import { useParams, Link } from 'react-router-dom';
 import { ArrowLeft, Shield, Crown, Layers, ChevronUp, Eye, Calendar } from 'lucide-react';
 import { api } from '../lib/api';
 import ListingCard from '../components/ListingCard';
+import VerifiedBadge from '../components/VerifiedBadge';
 
 export default function UserProfilePage() {
   const { username } = useParams();
@@ -80,6 +81,7 @@ export default function UserProfilePage() {
               <h1 className="text-2xl sm:text-3xl font-bold text-white">
                 {profile.global_name || profile.username}
               </h1>
+              {profile.verified && <VerifiedBadge size="lg" />}
               {profile.role === 'owner' && (
                 <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-md bg-amber-500/15 text-amber-300 border border-amber-400/30 flex items-center gap-1">
                   <Crown className="w-3 h-3" /> Owner

@@ -17,11 +17,13 @@ import {
   Crown,
   Activity,
   Search,
-  Megaphone
+  Megaphone,
+  BadgeCheck
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { api } from '../lib/api';
+import VerifiedBadge from '../components/VerifiedBadge';
 
 export default function AdminPage() {
   const { user } = useAuth();
@@ -183,6 +185,34 @@ export default function AdminPage() {
     try {
       await api.setUserRole(targetUser.id, nextRole);
       addToast(`Updated ${targetUser.username} to ${nextRole}`, 'success');
+      loadAdmin();
+    } catch (err) {
+      addToast(err.message, 'error');
+    }
+  };
+
+  const handleToggleVerifyUser = async (targetUser) => {
+    try {
+      const res = await api.toggleVerifyUser(targetUser.id);
+      addToast(
+        res.verified
+          ? `Granted Verified badge to ${targetUser.global_name || targetUser.username}`
+          : `Removed Verified badge from ${targetUser.global_name || targetUser.username}`,
+        'success'
+      );
+      loadAdmin();
+    } catch (err) {
+      addToast(err.message, 'error');
+    }
+  };
+
+  const handleToggleVerifyListing = async (item) => {
+    try {
+      const res = await api.toggleVerifyListing(item.id);
+      addToast(
+        res.verified ? `Verified "${item.name}"` : `Removed Verified badge from "${item.name}"`,
+        'success'
+      );
       loadAdmin();
     } catch (err) {
       addToast(err.message, 'error');
@@ -407,6 +437,7 @@ export default function AdminPage() {
                       <span className="text-sm font-bold text-white truncate">
                         {u.global_name || u.username}
                       </span>
+                      {u.verified && <VerifiedBadge size="sm" />}
                       <span
                         className={`text-[10px] font-mono uppercase font-semibold px-2 py-0.5 rounded border ${
                           u.role === 'owner'
@@ -449,12 +480,25 @@ export default function AdminPage() {
                 {u.id !== user.id && u.role !== 'owner' && (
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
                     {user.role === 'owner' && (
-                      <button
-                        onClick={() => handleToggleRole(u)}
-                        className="px-3 py-1.5 rounded-lg bg-white/[0.05] hover:bg-purple-500/20 border border-white/10 text-xs font-medium text-purple-300 transition"
-                      >
-                        {u.role === 'admin' ? 'Remove Admin' : 'Make Admin'}
-                      </button>
+                      <>
+                        <button
+                          onClick={() => handleToggleVerifyUser(u)}
+                          className={`px-3 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1 transition ${
+                            u.verified
+                              ? 'bg-fuchsia-500/20 border-fuchsia-400/50 text-fuchsia-200'
+                              : 'bg-white/[0.05] hover:bg-fuchsia-500/15 border-white/10 text-zinc-300'
+                          }`}
+                        >
+                          <BadgeCheck className="w-3.5 h-3.5" />
+                          {u.verified ? 'Verified' : 'Verify'}
+                        </button>
+                        <button
+                          onClick={() => handleToggleRole(u)}
+                          className="px-3 py-1.5 rounded-lg bg-white/[0.05] hover:bg-purple-500/20 border border-white/10 text-xs font-medium text-purple-300 transition"
+                        >
+                          {u.role === 'admin' ? 'Remove Admin' : 'Make Admin'}
+                        </button>
+                      </>
                     )}
 
                     {u.ban_type ? (
@@ -552,9 +596,10 @@ export default function AdminPage() {
                       <div className="flex flex-wrap items-center gap-2">
                         <Link
                           to={`/listing/${item.slug}`}
-                          className="text-base font-bold text-white hover:text-purple-300"
+                          className="text-base font-bold text-white hover:text-purple-300 flex items-center gap-1.5"
                         >
-                          {item.name}
+                          <span>{item.name}</span>
+                          {item.verified && <VerifiedBadge size="sm" />}
                         </Link>
                         <span className="text-[10px] uppercase font-mono px-2 py-0.5 rounded bg-white/10 text-zinc-300">
                           {item.type}
@@ -600,6 +645,19 @@ export default function AdminPage() {
                         className="px-3 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-200 text-xs font-semibold flex items-center gap-1 transition"
                       >
                         <XCircle className="w-3.5 h-3.5" /> Reject
+                      </button>
+                    )}
+                    {item.status === 'approved' && user.role === 'owner' && (
+                      <button
+                        onClick={() => handleToggleVerifyListing(item)}
+                        className={`px-3 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1 transition ${
+                          item.verified
+                            ? 'bg-fuchsia-500/20 border-fuchsia-400/50 text-fuchsia-200'
+                            : 'bg-white/[0.05] hover:bg-fuchsia-500/15 border-white/10 text-zinc-300'
+                        }`}
+                      >
+                        <BadgeCheck className="w-3.5 h-3.5" />
+                        {item.verified ? 'Verified' : 'Verify'}
                       </button>
                     )}
                     {item.status === 'approved' && (

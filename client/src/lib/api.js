@@ -77,6 +77,8 @@ export const api = {
     request(`/api/admin/users/${id}/moderate`, { method: 'POST', body: JSON.stringify(payload) }),
   setUserRole: (id, role) =>
     request(`/api/admin/users/${id}/role`, { method: 'POST', body: JSON.stringify({ role }) }),
+  toggleVerifyUser: (id) => request(`/api/admin/users/${id}/verify`, { method: 'POST' }),
+  toggleVerifyListing: (id) => request(`/api/admin/listings/${id}/verify`, { method: 'POST' }),
   getAdminReports: () => request('/api/admin/reports'),
   resolveReport: (id, action = 'dismiss') =>
     request(`/api/admin/reports/${id}/resolve`, { method: 'POST', body: JSON.stringify({ action }) }),

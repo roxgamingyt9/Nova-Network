@@ -34,6 +34,7 @@ async function initDb() {
         avatar TEXT,
         email TEXT,
         role TEXT NOT NULL DEFAULT 'user',
+        verified INTEGER NOT NULL DEFAULT 0,
         guilds_json TEXT NOT NULL DEFAULT '[]',
         ban_type TEXT DEFAULT NULL,
         ban_reason TEXT DEFAULT NULL,
@@ -52,6 +53,7 @@ async function initDb() {
         description TEXT NOT NULL,
         category TEXT NOT NULL,
         tags_json TEXT NOT NULL DEFAULT '[]',
+        screenshots_json TEXT NOT NULL DEFAULT '[]',
         icon_url TEXT,
         banner_url TEXT,
         invite_url TEXT,
@@ -68,6 +70,7 @@ async function initDb() {
         status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending', 'approved', 'rejected')),
         rejection_reason TEXT,
         featured INTEGER NOT NULL DEFAULT 0,
+        verified INTEGER NOT NULL DEFAULT 0,
         votes_count INTEGER NOT NULL DEFAULT 0,
         rating_avg REAL NOT NULL DEFAULT 0,
         rating_count INTEGER NOT NULL DEFAULT 0,
@@ -287,11 +290,14 @@ async function initDb() {
   ensureColumn('users', 'ban_reason', 'TEXT DEFAULT NULL');
   ensureColumn('users', 'banned_until', 'TEXT DEFAULT NULL');
   ensureColumn('users', 'last_seen_at', 'TEXT DEFAULT NULL');
+  ensureColumn('users', 'verified', 'INTEGER NOT NULL DEFAULT 0');
 
   ensureColumn('listings', 'views_count', 'INTEGER NOT NULL DEFAULT 0');
   ensureColumn('listings', 'online_count', 'INTEGER NOT NULL DEFAULT 0');
   ensureColumn('listings', 'webhook_url', 'TEXT DEFAULT NULL');
   ensureColumn('listings', 'bumped_at', 'TEXT DEFAULT NULL');
+  ensureColumn('listings', 'verified', 'INTEGER NOT NULL DEFAULT 0');
+  ensureColumn('listings', 'screenshots_json', "TEXT NOT NULL DEFAULT '[]'");
 
   saveDb();
   console.log('Connected to local SQLite database');

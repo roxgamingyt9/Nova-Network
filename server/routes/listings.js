@@ -74,6 +74,7 @@ async function formatListing(row, userId = null) {
     description: row.description,
     category: row.category,
     tags: JSON.parse(row.tags_json || '[]'),
+    screenshots: JSON.parse(row.screenshots_json || '[]'),
     icon_url: row.icon_url,
     banner_url: row.banner_url,
     invite_url: row.invite_url,
@@ -90,9 +91,11 @@ async function formatListing(row, userId = null) {
     owner_username: row.owner_username || null,
     owner_global_name: row.owner_global_name || null,
     owner_avatar: row.owner_avatar || null,
+    owner_verified: row.owner_role === 'owner' || Boolean(row.owner_verified),
     status: row.status,
     rejection_reason: row.rejection_reason,
     featured: Boolean(row.featured),
+    verified: Boolean(row.verified),
     votes_count: row.votes_count,
     rating_avg: Number(row.rating_avg || 0),
     rating_count: row.rating_count || 0,
@@ -164,7 +167,8 @@ router.get('/', optionalAuth, async (req, res) => {
   const totalRow = await queryOne(`SELECT COUNT(*) AS total FROM listings l WHERE ${whereClause}`, params);
 
   const rows = await queryAll(
-    `SELECT l.*, u.username AS owner_username, u.global_name AS owner_global_name, u.avatar AS owner_avatar
+    `SELECT l.*, u.username AS owner_username, u.global_name AS owner_global_name, u.avatar AS owner_avatar,
+            u.role AS owner_role, u.verified AS owner_verified
      FROM listings l
      LEFT JOIN users u ON l.owner_id = u.id
      WHERE ${whereClause}
@@ -209,7 +213,8 @@ router.get('/favorites', requireAuth, async (req, res) => {
 
 router.get('/:slug', optionalAuth, async (req, res) => {
   const row = await queryOne(
-    `SELECT l.*, u.username AS owner_username, u.global_name AS owner_global_name, u.avatar AS owner_avatar
+    `SELECT l.*, u.username AS owner_username, u.global_name AS owner_global_name, u.avatar AS owner_avatar,
+            u.role AS owner_role, u.verified AS owner_verified
      FROM listings l
      LEFT JOIN users u ON l.owner_id = u.id
      WHERE l.slug = ?`,
@@ -248,6 +253,17 @@ router.get('/:slug', optionalAuth, async (req, res) => {
   });
 });
 
+function parseScreenshots(input) {
+  const list = Array.isArray(input)
+    ? input
+    : String(input || '')
+        .split(/[\n,]+/)
+        .map((s) => s.trim());
+  return list
+    .filter((u) => /^https?:\/\/.+/i.test(u))
+    .slice(0, 4);
+}
+
 router.post('/', requireAuth, async (req, res) => {
   const {
     type,
@@ -256,6 +272,7 @@ router.post('/', requireAuth, async (req, res) => {
     description,
     category,
     tags = [],
+    screenshots = [],
     icon_url,
     banner_url,
     invite_url,
@@ -289,6 +306,52 @@ router.post('/', requireAuth, async (req, res) => {
     resolvedInviteUrl = `https://discord.com/oauth2/authorize?client_id=${encodeURIComponent(discord_id.trim())}&scope=bot%20applications.commands&permissions=0`;
   }
 
+  // Prevent duplicate spam: 1 server / bot / website can only be listed once
+  if (type === 'server' && guild_id) {
+    const dupGuild = await queryOne(
+      "SELECT id FROM listings WHERE type = 'server' AND guild_id = ?",
+      [String(guild_id)]
+    );
+    if (dupGuild) {
+      return res.status(409).json({
+        error: 'This Discord server is already listed on NOVA NETWORK. Each server can only be posted once.'
+      });
+    }
+  }
+  if (resolvedInviteUrl) {
+    const dupInvite = await queryOne(
+      'SELECT id FROM listings WHERE LOWER(invite_url) = LOWER(?)',
+      [resolvedInviteUrl]
+    );
+    if (dupInvite) {
+      return res.status(409).json({
+        error: 'A listing with this invite link already exists on NOVA NETWORK.'
+      });
+    }
+  }
+  if (type === 'bot' && discord_id?.trim()) {
+    const dupBot = await queryOne(
+      "SELECT id FROM listings WHERE type = 'bot' AND discord_id = ?",
+      [discord_id.trim()]
+    );
+    if (dupBot) {
+      return res.status(409).json({
+        error: 'This Discord bot is already listed on NOVA NETWORK.'
+      });
+    }
+  }
+  if (type === 'website' && website_url?.trim()) {
+    const dupWeb = await queryOne(
+      "SELECT id FROM listings WHERE type = 'website' AND LOWER(website_url) = LOWER(?)",
+      [website_url.trim()]
+    );
+    if (dupWeb) {
+      return res.status(409).json({
+        error: 'This website is already listed on NOVA NETWORK.'
+      });
+    }
+  }
+
   const initialStatus = 'approved';
 
   let baseSlug = slugify(name) || `listing-${Date.now()}`;
@@ -306,16 +369,17 @@ router.post('/', requireAuth, async (req, res) => {
         .filter(Boolean)
         .slice(0, 6);
 
+  const cleanScreenshots = parseScreenshots(screenshots);
   const defaultIcon = `https://api.dicebear.com/9.x/shapes/svg?seed=${encodeURIComponent(name)}&backgroundColor=6366f1`;
   const now = new Date().toISOString();
 
   const { lastInsertRowid } = await execute(
     `INSERT INTO listings (
-      slug, type, name, tagline, description, category, tags_json,
+      slug, type, name, tagline, description, category, tags_json, screenshots_json,
       icon_url, banner_url, invite_url, website_url, support_url,
       discord_id, guild_id, member_count, server_count, owner_id,
       status, featured, votes_count, rating_avg, rating_count, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 0, 0, ?, ?)`,
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 0, 0, ?, ?)`,
     [
       slug,
       type,
@@ -324,6 +388,7 @@ router.post('/', requireAuth, async (req, res) => {
       description.trim(),
       category.trim(),
       JSON.stringify(cleanTags),
+      JSON.stringify(cleanScreenshots),
       icon_url?.trim() || defaultIcon,
       banner_url?.trim() || null,
       resolvedInviteUrl,
@@ -381,6 +446,7 @@ router.put('/:id', requireAuth, async (req, res) => {
     description,
     category,
     tags,
+    screenshots,
     icon_url,
     banner_url,
     invite_url,
@@ -401,10 +467,13 @@ router.put('/:id', requireAuth, async (req, res) => {
         .filter(Boolean)
         .slice(0, 6);
 
+  const cleanScreenshots =
+    screenshots !== undefined ? parseScreenshots(screenshots) : JSON.parse(listing.screenshots_json || '[]');
+
   const now = new Date().toISOString();
   await execute(
     `UPDATE listings SET
-      name = ?, tagline = ?, description = ?, category = ?, tags_json = ?,
+      name = ?, tagline = ?, description = ?, category = ?, tags_json = ?, screenshots_json = ?,
       icon_url = ?, banner_url = ?, invite_url = ?, website_url = ?, support_url = ?,
       webhook_url = ?, updated_at = ?
      WHERE id = ?`,
@@ -414,6 +483,7 @@ router.put('/:id', requireAuth, async (req, res) => {
       String(description).trim(),
       String(category).trim(),
       JSON.stringify(cleanTags),
+      JSON.stringify(cleanScreenshots),
       icon_url?.trim() || listing.icon_url,
       banner_url?.trim() || null,
       invite_url?.trim() || null,

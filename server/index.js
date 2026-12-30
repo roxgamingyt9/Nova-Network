@@ -55,14 +55,16 @@ async function startServer() {
   app.get('/api/users/:username', async (req, res) => {
     try {
       const target = await queryOne(
-        'SELECT id, username, global_name, avatar, role, created_at FROM users WHERE username = ?',
+        'SELECT id, username, global_name, avatar, role, verified, created_at FROM users WHERE username = ?',
         [req.params.username]
       );
       if (!target) {
         return res.status(404).json({ error: 'Creator profile not found.' });
       }
+      target.verified = target.role === 'owner' || Boolean(target.verified);
       const rows = await queryAll(
-        `SELECT l.*, u.username AS owner_username, u.global_name AS owner_global_name, u.avatar AS owner_avatar
+        `SELECT l.*, u.username AS owner_username, u.global_name AS owner_global_name, u.avatar AS owner_avatar,
+                u.role AS owner_role, u.verified AS owner_verified
          FROM listings l
          LEFT JOIN users u ON l.owner_id = u.id
          WHERE l.owner_id = ? AND l.status = 'approved'
@@ -73,6 +75,8 @@ async function startServer() {
         ...r,
         tags: JSON.parse(r.tags_json || '[]'),
         featured: Boolean(r.featured),
+        verified: Boolean(r.verified),
+        owner_verified: r.owner_role === 'owner' || Boolean(r.owner_verified),
         rating_avg: Number(r.rating_avg || 0),
         rating_count: r.rating_count || 0
       }));

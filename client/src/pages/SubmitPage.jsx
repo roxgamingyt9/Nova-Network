@@ -36,6 +36,7 @@ export default function SubmitPage() {
   const [tags, setTags] = useState('');
   const [iconUrl, setIconUrl] = useState(initialGuild?.icon || '');
   const [bannerUrl, setBannerUrl] = useState('');
+  const [screenshots, setScreenshots] = useState('');
   const [inviteUrl, setInviteUrl] = useState('');
   const [websiteUrl, setWebsiteUrl] = useState('');
   const [supportUrl, setSupportUrl] = useState('');
@@ -94,6 +95,7 @@ export default function SubmitPage() {
         description,
         category,
         tags,
+        screenshots,
         icon_url: iconUrl,
         banner_url: bannerUrl,
         invite_url: inviteUrl,
@@ -316,6 +318,19 @@ export default function SubmitPage() {
               className="w-full rounded-xl bg-[#080b16] border border-white/10 px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-violet-500"
             />
           </div>
+        </div>
+
+        <div>
+          <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+            Screenshot URLs (up to 4, one per line or comma-separated)
+          </label>
+          <textarea
+            rows={2}
+            value={screenshots}
+            onChange={(e) => setScreenshots(e.target.value)}
+            placeholder="https://example.com/screenshot1.png&#10;https://example.com/screenshot2.png"
+            className="w-full rounded-xl bg-[#080b16] border border-white/10 px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-violet-500"
+          />
         </div>
 
         <div className="pt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-4">

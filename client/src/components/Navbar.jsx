@@ -15,6 +15,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { api } from '../lib/api';
+import VerifiedBadge from './VerifiedBadge';
 
 function NovaLogo() {
   return (
@@ -260,6 +261,7 @@ export default function Navbar() {
                 <span className="text-xs font-medium text-zinc-200 truncate max-w-[110px]">
                   {user.global_name || user.username}
                 </span>
+                {user.verified && <VerifiedBadge size="sm" />}
               </Link>
 
               <button

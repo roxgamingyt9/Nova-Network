@@ -111,7 +111,7 @@ router.get('/stats', async (req, res) => {
 
 router.get('/users', async (req, res) => {
   const rows = await queryAll(
-    `SELECT id, username, global_name, avatar, role, guilds_json, ban_type, ban_reason, banned_until, last_seen_at, created_at
+    `SELECT id, username, global_name, avatar, role, verified, guilds_json, ban_type, ban_reason, banned_until, last_seen_at, created_at
      FROM users
      ORDER BY CASE role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END, COALESCE(last_seen_at, created_at) DESC`
   );
@@ -126,6 +126,7 @@ router.get('/users', async (req, res) => {
       global_name: u.global_name,
       avatar: u.avatar,
       role: u.role,
+      verified: u.role === 'owner' || Boolean(u.verified),
       guilds_count: guilds.length,
       ban_type: activeBan ? activeBan.ban_type : null,
       ban_reason: activeBan ? activeBan.ban_reason : null,
@@ -231,6 +232,72 @@ router.post('/users/:id/role', async (req, res) => {
   res.json({ ok: true, role });
 });
 
+router.post('/users/:id/verify', async (req, res) => {
+  if (req.user.role !== 'owner') {
+    return res.status(403).json({ error: 'Only Owners can grant or remove Verified badges.' });
+  }
+  const target = await queryOne('SELECT * FROM users WHERE id = ?', [req.params.id]);
+  if (!target) {
+    return res.status(404).json({ error: 'User not found.' });
+  }
+  if (target.role === 'owner') {
+    return res.status(400).json({ error: 'Owners always have the Verified badge.' });
+  }
+  const nextVerified = target.verified ? 0 : 1;
+  const now = new Date().toISOString();
+  await execute('UPDATE users SET verified = ?, updated_at = ? WHERE id = ?', [
+    nextVerified,
+    now,
+    target.id
+  ]);
+
+  await recordAudit(
+    req.user,
+    nextVerified ? 'VERIFY_USER' : 'UNVERIFY_USER',
+    target.global_name || target.username
+  );
+
+  if (nextVerified) {
+    await execute(
+      `INSERT INTO notifications (user_id, type, title, message, link, is_read, created_at)
+       VALUES (?, 'system', ?, ?, '/dashboard', 0, ?)`,
+      [
+        target.id,
+        'Verified Badge Granted!',
+        'An Owner has granted you the official NOVA NETWORK Verified badge.',
+        now
+      ]
+    );
+  }
+
+  res.json({ ok: true, verified: Boolean(nextVerified) });
+});
+
+router.post('/listings/:id/verify', async (req, res) => {
+  if (req.user.role !== 'owner') {
+    return res.status(403).json({ error: 'Only Owners can verify listings.' });
+  }
+  const listing = await queryOne('SELECT * FROM listings WHERE id = ?', [req.params.id]);
+  if (!listing) {
+    return res.status(404).json({ error: 'Listing not found.' });
+  }
+  const nextVerified = listing.verified ? 0 : 1;
+  const now = new Date().toISOString();
+  await execute('UPDATE listings SET verified = ?, updated_at = ? WHERE id = ?', [
+    nextVerified,
+    now,
+    listing.id
+  ]);
+
+  await recordAudit(
+    req.user,
+    nextVerified ? 'VERIFY_LISTING' : 'UNVERIFY_LISTING',
+    listing.name
+  );
+
+  res.json({ ok: true, verified: Boolean(nextVerified) });
+});
+
 router.get('/reports', async (req, res) => {
   const rows = await queryAll(
     `SELECT r.*, l.name AS listing_name, l.slug AS listing_slug, l.type AS listing_type,
@@ -277,7 +344,8 @@ router.get('/listings', async (req, res) => {
   const listings = rows.map((r) => ({
     ...r,
     tags: JSON.parse(r.tags_json || '[]'),
-    featured: Boolean(r.featured)
+    featured: Boolean(r.featured),
+    verified: Boolean(r.verified)
   }));
 
   res.json({ listings });

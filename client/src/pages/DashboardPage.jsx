@@ -25,6 +25,7 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { api } from '../lib/api';
 import ListingCard from '../components/ListingCard';
+import VerifiedBadge from '../components/VerifiedBadge';
 
 export default function DashboardPage() {
   const { user, setLoginModalOpen } = useAuth();
@@ -106,8 +107,12 @@ export default function DashboardPage() {
         description: editTarget.description,
         category: editTarget.category,
         tags: editTarget.tagsText,
+        screenshots: editTarget.screenshotsText,
+        icon_url: editTarget.icon_url,
+        banner_url: editTarget.banner_url,
         invite_url: editTarget.invite_url,
         website_url: editTarget.website_url,
+        support_url: editTarget.support_url,
         webhook_url: editTarget.webhook_url
       });
       addToast('Listing updated!', 'success');
@@ -154,6 +159,7 @@ export default function DashboardPage() {
               <h1 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
                 {user.global_name || user.username}
               </h1>
+              {user.verified && <VerifiedBadge size="md" />}
               {(user.role === 'admin' || user.role === 'owner') && (
                 <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-md bg-amber-500/15 text-amber-300 border border-amber-400/30 flex items-center gap-1 capitalize">
                   <Shield className="w-3 h-3" /> {user.role}
@@ -542,6 +548,7 @@ export default function DashboardPage() {
                         setEditTarget({
                           ...item,
                           tagsText: (item.tags || []).join(', '),
+                          screenshotsText: (item.screenshots || []).join('\n'),
                           webhook_url: item.webhook_url || ''
                         })
                       }
@@ -644,14 +651,55 @@ export default function DashboardPage() {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-zinc-300 mb-1">Tags (comma separated)</label>
+                  <label className="block text-xs font-semibold text-zinc-300 mb-1">Website URL</label>
                   <input
-                    type="text"
-                    value={editTarget.tagsText}
-                    onChange={(e) => setEditTarget({ ...editTarget, tagsText: e.target.value })}
+                    type="url"
+                    value={editTarget.website_url || ''}
+                    onChange={(e) => setEditTarget({ ...editTarget, website_url: e.target.value })}
                     className="w-full rounded-xl bg-[#07040F] border border-white/15 px-3 py-2 text-sm text-white"
                   />
                 </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-zinc-300 mb-1">Icon URL</label>
+                  <input
+                    type="url"
+                    value={editTarget.icon_url || ''}
+                    onChange={(e) => setEditTarget({ ...editTarget, icon_url: e.target.value })}
+                    className="w-full rounded-xl bg-[#07040F] border border-white/15 px-3 py-2 text-sm text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-zinc-300 mb-1">Banner URL</label>
+                  <input
+                    type="url"
+                    value={editTarget.banner_url || ''}
+                    onChange={(e) => setEditTarget({ ...editTarget, banner_url: e.target.value })}
+                    className="w-full rounded-xl bg-[#07040F] border border-white/15 px-3 py-2 text-sm text-white"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-zinc-300 mb-1">Tags (comma separated)</label>
+                <input
+                  type="text"
+                  value={editTarget.tagsText}
+                  onChange={(e) => setEditTarget({ ...editTarget, tagsText: e.target.value })}
+                  className="w-full rounded-xl bg-[#07040F] border border-white/15 px-3 py-2 text-sm text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-zinc-300 mb-1">
+                  Screenshot URLs (up to 4, one per line)
+                </label>
+                <textarea
+                  rows={2}
+                  value={editTarget.screenshotsText || ''}
+                  onChange={(e) => setEditTarget({ ...editTarget, screenshotsText: e.target.value })}
+                  placeholder="https://example.com/shot1.png"
+                  className="w-full rounded-xl bg-[#07040F] border border-white/15 px-3 py-2 text-sm text-white"
+                />
               </div>
               <div>
                 <label className="block text-xs font-semibold text-zinc-300 mb-1">

@@ -30,6 +30,7 @@ function sanitizeUser(user) {
     avatar: user.avatar,
     email: user.email,
     role: user.role,
+    verified: user.role === 'owner' || Boolean(user.verified),
     guilds: typeof user.guilds_json === 'string' ? JSON.parse(user.guilds_json || '[]') : (user.guilds || []),
     created_at: user.created_at
   };

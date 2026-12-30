@@ -13,11 +13,17 @@ import {
   Sparkles,
   Share2,
   Flag,
-  Eye
+  Eye,
+  Images,
+  ChevronLeft,
+  ChevronRight,
+  X,
+  Pencil
 } from 'lucide-react';
 import { api } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
+import VerifiedBadge from '../components/VerifiedBadge';
 
 export default function ListingDetailPage() {
   const { slug } = useParams();
@@ -34,6 +40,7 @@ export default function ListingDetailPage() {
   const [submittingReview, setSubmittingReview] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   const [reportReason, setReportReason] = useState('');
+  const [lightboxIdx, setLightboxIdx] = useState(null);
 
   const loadListing = useCallback(async () => {
     try {
@@ -195,7 +202,10 @@ export default function ListingDetailPage() {
                     </span>
                   )}
                 </div>
-                <h1 className="text-2xl sm:text-3xl font-extrabold text-white mt-2">{listing.name}</h1>
+                <h1 className="text-2xl sm:text-3xl font-extrabold text-white mt-2 flex items-center gap-2">
+                  <span>{listing.name}</span>
+                  {(listing.verified || listing.owner_verified) && <VerifiedBadge size="lg" />}
+                </h1>
               </div>
             </div>
 
@@ -240,6 +250,16 @@ export default function ListingDetailPage() {
                 <Flag className="w-4 h-4" />
               </button>
 
+              {user && (user.id === listing.owner_id || ['admin', 'owner'].includes(user.role)) && (
+                <Link
+                  to="/dashboard"
+                  className="px-3.5 py-2.5 rounded-xl bg-white/5 hover:bg-purple-500/20 border border-white/10 hover:border-purple-400/40 text-xs font-semibold text-purple-300 flex items-center gap-1.5 transition"
+                >
+                  <Pencil className="w-3.5 h-3.5" />
+                  Edit
+                </Link>
+              )}
+
               {(listing.invite_url || listing.website_url) && (
                 <a
                   href={listing.invite_url || listing.website_url}
@@ -282,6 +302,31 @@ export default function ListingDetailPage() {
               {listing.description}
             </div>
           </div>
+
+          {listing.screenshots && listing.screenshots.length > 0 && (
+            <div className="glass rounded-2xl p-6 border border-white/10 space-y-4">
+              <h2 className="text-lg font-bold text-white flex items-center gap-2">
+                <Images className="w-5 h-5 text-fuchsia-400" />
+                Screenshots ({listing.screenshots.length})
+              </h2>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {listing.screenshots.map((url, idx) => (
+                  <button
+                    type="button"
+                    key={url + idx}
+                    onClick={() => setLightboxIdx(idx)}
+                    className="group relative aspect-video rounded-xl overflow-hidden border border-white/10 hover:border-fuchsia-400/50 bg-[#07040F] transition"
+                  >
+                    <img
+                      src={url}
+                      alt={`${listing.name} screenshot ${idx + 1}`}
+                      className="w-full h-full object-cover group-hover:scale-105 transition duration-300"
+                    />
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* Reviews */}
           <div className="glass rounded-2xl p-6 border border-white/10 space-y-6">
@@ -407,6 +452,7 @@ export default function ListingDetailPage() {
                       <img src={listing.owner_avatar} alt="" className="w-4 h-4 rounded-full" />
                     )}
                     {listing.owner_global_name || listing.owner_username}
+                    {listing.owner_verified && <VerifiedBadge size="sm" />}
                   </Link>
                 ) : (
                   <span className="font-semibold flex items-center gap-1.5">
@@ -478,6 +524,57 @@ export default function ListingDetailPage() {
           </div>
         </div>
       </div>
+
+      {lightboxIdx !== null && listing.screenshots && listing.screenshots[lightboxIdx] && (
+        <div
+          onClick={() => setLightboxIdx(null)}
+          className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/90 backdrop-blur-md"
+        >
+          <button
+            type="button"
+            onClick={() => setLightboxIdx(null)}
+            className="absolute top-5 right-5 p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white"
+            aria-label="Close preview"
+          >
+            <X className="w-5 h-5" />
+          </button>
+
+          {listing.screenshots.length > 1 && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setLightboxIdx((i) => (i - 1 + listing.screenshots.length) % listing.screenshots.length);
+              }}
+              className="absolute left-4 sm:left-8 p-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white"
+              aria-label="Previous screenshot"
+            >
+              <ChevronLeft className="w-5 h-5" />
+            </button>
+          )}
+
+          <img
+            onClick={(e) => e.stopPropagation()}
+            src={listing.screenshots[lightboxIdx]}
+            alt={`${listing.name} preview`}
+            className="max-h-[85vh] max-w-[90vw] rounded-2xl border border-white/15 shadow-2xl object-contain"
+          />
+
+          {listing.screenshots.length > 1 && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setLightboxIdx((i) => (i + 1) % listing.screenshots.length);
+              }}
+              className="absolute right-4 sm:right-8 p-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white"
+              aria-label="Next screenshot"
+            >
+              <ChevronRight className="w-5 h-5" />
+            </button>
+          )}
+        </div>
+      )}
 
       {reportOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">

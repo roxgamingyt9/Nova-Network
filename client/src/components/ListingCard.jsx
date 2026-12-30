@@ -15,6 +15,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { api } from '../lib/api';
+import VerifiedBadge from './VerifiedBadge';
 
 const TYPE_META = {
   bot: {
@@ -192,10 +193,11 @@ export default function ListingCard({ listing, onUpdate, rank }) {
             </div>
           </div>
 
-          <Link to={`/listing/${listing.slug}`} className="block group/title">
+          <Link to={`/listing/${listing.slug}`} className="flex items-center gap-1.5 group/title min-w-0">
             <h3 className="text-[15px] font-semibold text-white group-hover/title:text-violet-300 transition-colors truncate tracking-tight">
               {listing.name}
             </h3>
+            {(listing.verified || listing.owner_verified) && <VerifiedBadge size="sm" />}
           </Link>
 
           <p className="text-xs text-zinc-400 mt-1 line-clamp-2 min-h-[2.25rem] leading-relaxed">
