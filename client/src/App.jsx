@@ -22,7 +22,9 @@ import UserProfilePage from './pages/UserProfilePage';
 
 export default function App() {
   const [humanGatePassed, setHumanGatePassed] = useState(
-    () => sessionStorage.getItem('nova_human_verified') === '1'
+    () =>
+      localStorage.getItem('nova_human_verified') === '1' ||
+      Boolean(localStorage.getItem('nova_auth_token'))
   );
   const [siteStatus, setSiteStatus] = useState({
     announcement_text: '',

@@ -7,7 +7,7 @@ export default function SecurityGateModal({ open, onVerified }) {
 
   const handleVerified = () => {
     setTimeout(() => {
-      sessionStorage.setItem('nova_human_verified', '1');
+      localStorage.setItem('nova_human_verified', '1');
       if (onVerified) onVerified();
     }, 350);
   };

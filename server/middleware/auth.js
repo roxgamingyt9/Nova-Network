@@ -6,8 +6,7 @@ const JWT_SECRET = process.env.JWT_SECRET || 'nova_network_dev_secret_key_2026';
 function signToken(user) {
   return jwt.sign(
     { id: user.id, role: user.role },
-    JWT_SECRET,
-    { expiresIn: '7d' }
+    JWT_SECRET
   );
 }
 

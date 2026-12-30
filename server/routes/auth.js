@@ -17,7 +17,7 @@ function getCookieOptions(req) {
     sameSite: 'lax',
     secure: isHttps || process.env.NODE_ENV === 'production',
     path: '/',
-    maxAge: 7 * 24 * 60 * 60 * 1000
+    maxAge: 5 * 365 * 24 * 60 * 60 * 1000
   };
 }
 
