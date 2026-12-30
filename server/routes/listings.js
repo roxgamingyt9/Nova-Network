@@ -91,6 +91,7 @@ async function formatListing(row, userId = null) {
     owner_username: row.owner_username || null,
     owner_global_name: row.owner_global_name || null,
     owner_avatar: row.owner_avatar || null,
+    owner_role: row.owner_role || 'user',
     owner_verified: row.owner_role === 'owner' || Boolean(row.owner_verified),
     status: row.status,
     rejection_reason: row.rejection_reason,
@@ -441,9 +442,15 @@ router.post('/', requireAuth, async (req, res) => {
 });
 
 router.put('/:id', requireAuth, async (req, res) => {
-  const listing = await queryOne('SELECT * FROM listings WHERE id = ?', [req.params.id]);
+  const listing = await queryOne(
+    'SELECT l.*, u.role AS owner_role FROM listings l LEFT JOIN users u ON l.owner_id = u.id WHERE l.id = ?',
+    [req.params.id]
+  );
   if (!listing) {
     return res.status(404).json({ error: 'Listing not found.' });
+  }
+  if (listing.owner_role === 'owner' && req.user.role !== 'owner') {
+    return res.status(403).json({ error: 'Only an Owner can edit a project uploaded by an Owner.' });
   }
   if (listing.owner_id !== req.user.id && !['admin', 'owner', 'moderator', 'web_developer'].includes(req.user.role)) {
     return res.status(403).json({ error: 'You do not have permission to edit this listing.' });
@@ -509,6 +516,19 @@ router.put('/:id', requireAuth, async (req, res) => {
      FROM listings l LEFT JOIN users u ON l.owner_id = u.id WHERE l.id = ?`,
     [listing.id]
   );
+  if (['admin', 'owner'].includes(req.user.role) && listing.owner_id !== req.user.id) {
+    await execute(
+      'INSERT INTO audit_logs (actor_id, actor_name, action, target_name, details, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+      [
+        req.user.id,
+        req.user.global_name || req.user.username,
+        'EDIT_LISTING',
+        String(name).trim(),
+        `Edited ${listing.type}`,
+        now
+      ]
+    ).catch(() => {});
+  }
   res.json({ listing: await formatListing(updated, req.user.id) });
 });
 
@@ -609,9 +629,15 @@ router.post('/:id/report', requireAuth, async (req, res) => {
 });
 
 router.delete('/:id', requireAuth, async (req, res) => {
-  const listing = await queryOne('SELECT * FROM listings WHERE id = ?', [req.params.id]);
+  const listing = await queryOne(
+    'SELECT l.*, u.role AS owner_role FROM listings l LEFT JOIN users u ON l.owner_id = u.id WHERE l.id = ?',
+    [req.params.id]
+  );
   if (!listing) {
     return res.status(404).json({ error: 'Listing not found.' });
+  }
+  if (listing.owner_role === 'owner' && req.user.role !== 'owner') {
+    return res.status(403).json({ error: 'Only an Owner can delete a project uploaded by an Owner.' });
   }
   if (listing.owner_id !== req.user.id && !['admin', 'owner', 'moderator', 'web_developer'].includes(req.user.role)) {
     return res.status(403).json({ error: 'You do not have permission to delete this listing.' });

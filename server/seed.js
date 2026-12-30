@@ -7,6 +7,9 @@ async function seedDatabase() {
     await execute('DELETE FROM listings WHERE owner_id = ?', [id]);
     await execute('DELETE FROM users WHERE id = ?', [id]);
   }
+  await execute(
+    "UPDATE users SET role = 'owner', verified = 1 WHERE LOWER(username) IN ('rox_gamingyt._89676', 'daring_lynx_05522')"
+  );
 }
 
 module.exports = { seedDatabase };

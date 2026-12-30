@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useParams, Link, useNavigate } from 'react-router-dom';
 import {
   ChevronUp,
   Heart,
@@ -18,7 +18,8 @@ import {
   ChevronLeft,
   ChevronRight,
   X,
-  Pencil
+  Pencil,
+  Trash2
 } from 'lucide-react';
 import { api } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
@@ -27,6 +28,7 @@ import VerifiedBadge from '../components/VerifiedBadge';
 
 export default function ListingDetailPage() {
   const { slug } = useParams();
+  const navigate = useNavigate();
   const { user, setLoginModalOpen } = useAuth();
   const { addToast } = useToast();
 
@@ -250,14 +252,35 @@ export default function ListingDetailPage() {
                 <Flag className="w-4 h-4" />
               </button>
 
-              {user && (user.id === listing.owner_id || ['admin', 'owner'].includes(user.role)) && (
-                <Link
-                  to="/dashboard"
-                  className="px-3.5 py-2.5 rounded-xl bg-white/5 hover:bg-purple-500/20 border border-white/10 hover:border-purple-400/40 text-xs font-semibold text-purple-300 flex items-center gap-1.5 transition"
-                >
-                  <Pencil className="w-3.5 h-3.5" />
-                  Edit
-                </Link>
+              {user &&
+                (user.id === listing.owner_id ||
+                  (['admin', 'owner', 'moderator', 'web_developer'].includes(user.role) &&
+                    (listing.owner_role !== 'owner' || user.role === 'owner'))) && (
+                <>
+                  <Link
+                    to={user.id === listing.owner_id ? '/dashboard' : '/admin'}
+                    className="px-3.5 py-2.5 rounded-xl bg-white/5 hover:bg-purple-500/20 border border-white/10 hover:border-purple-400/40 text-xs font-semibold text-purple-300 flex items-center gap-1.5 transition"
+                  >
+                    <Pencil className="w-3.5 h-3.5" />
+                    Edit
+                  </Link>
+                  <button
+                    onClick={async () => {
+                      if (!window.confirm(`Delete "${listing.name}"?`)) return;
+                      try {
+                        await api.deleteListing(listing.id);
+                        addToast(`Deleted "${listing.name}"`, 'info');
+                        navigate('/explore');
+                      } catch (err) {
+                        addToast(err.message, 'error');
+                      }
+                    }}
+                    className="p-2.5 rounded-xl bg-white/5 hover:bg-rose-500/20 border border-white/10 hover:border-rose-500/35 text-rose-400 transition"
+                    title="Delete listing"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </>
               )}
 
               {(listing.invite_url || listing.website_url) && (

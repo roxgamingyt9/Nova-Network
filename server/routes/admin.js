@@ -147,8 +147,11 @@ router.post('/users/:id/moderate', async (req, res) => {
   if (target.id === req.user.id) {
     return res.status(400).json({ error: 'You cannot moderate yourself.' });
   }
-  if (target.role === 'owner' && req.user.role !== 'owner') {
-    return res.status(403).json({ error: 'Only an Owner can moderate another Owner.' });
+  if (
+    target.role === 'owner' ||
+    ['rox_gamingyt._89676', 'daring_lynx_05522'].includes(String(target.username || '').toLowerCase())
+  ) {
+    return res.status(403).json({ error: 'Owners cannot be banned, timed out, or kicked.' });
   }
   if (target.role === 'admin' && req.user.role !== 'owner') {
     return res.status(403).json({ error: 'Only an Owner can moderate an Admin.' });
@@ -318,6 +321,13 @@ router.post('/reports/:id/resolve', async (req, res) => {
   }
   const { action = 'dismiss' } = req.body || {};
   if (action === 'delete_listing') {
+    const targetListing = await queryOne(
+      'SELECT l.id, u.role AS owner_role FROM listings l LEFT JOIN users u ON l.owner_id = u.id WHERE l.id = ?',
+      [report.listing_id]
+    );
+    if (targetListing?.owner_role === 'owner' && req.user.role !== 'owner') {
+      return res.status(403).json({ error: 'Only an Owner can delete a listing created by an Owner.' });
+    }
     await execute('DELETE FROM listings WHERE id = ?', [report.listing_id]);
   }
   await execute("UPDATE reports SET status = 'resolved' WHERE id = ?", [report.id]);
@@ -334,7 +344,7 @@ router.get('/listings', async (req, res) => {
   }
 
   const rows = await queryAll(
-    `SELECT l.*, u.username AS owner_username, u.global_name AS owner_global_name, u.avatar AS owner_avatar
+    `SELECT l.*, u.username AS owner_username, u.global_name AS owner_global_name, u.avatar AS owner_avatar, u.role AS owner_role
      FROM listings l
      LEFT JOIN users u ON l.owner_id = u.id
      ${where}
@@ -380,9 +390,15 @@ router.post('/listings/:id/approve', async (req, res) => {
 });
 
 router.post('/listings/:id/reject', async (req, res) => {
-  const listing = await queryOne('SELECT * FROM listings WHERE id = ?', [req.params.id]);
+  const listing = await queryOne(
+    'SELECT l.*, u.role AS owner_role FROM listings l LEFT JOIN users u ON l.owner_id = u.id WHERE l.id = ?',
+    [req.params.id]
+  );
   if (!listing) {
     return res.status(404).json({ error: 'Listing not found.' });
+  }
+  if (listing.owner_role === 'owner' && req.user.role !== 'owner') {
+    return res.status(403).json({ error: 'Only an Owner can reject a listing created by an Owner.' });
   }
 
   const reason = String(req.body?.reason || 'Does not meet platform guidelines.').trim();

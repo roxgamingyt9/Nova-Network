@@ -18,7 +18,9 @@ import {
   Activity,
   Search,
   Megaphone,
-  BadgeCheck
+  BadgeCheck,
+  Pencil,
+  X
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -42,6 +44,9 @@ export default function AdminPage() {
 
   const [rejectTarget, setRejectTarget] = useState(null);
   const [rejectReason, setRejectReason] = useState('');
+
+  const [editListingTarget, setEditListingTarget] = useState(null);
+  const [savingListingEdit, setSavingListingEdit] = useState(false);
 
   const [modTarget, setModTarget] = useState(null); // { user, action: 'ban' | 'timeout' | 'kick' }
   const [modMinutes, setModMinutes] = useState('60');
@@ -143,6 +148,33 @@ export default function AdminPage() {
       loadAdmin();
     } catch (err) {
       addToast(err.message, 'error');
+    }
+  };
+
+  const handleSaveListingEdit = async (e) => {
+    e.preventDefault();
+    if (!editListingTarget) return;
+    try {
+      setSavingListingEdit(true);
+      await api.updateListing(editListingTarget.id, {
+        name: editListingTarget.name,
+        tagline: editListingTarget.tagline,
+        description: editListingTarget.description,
+        category: editListingTarget.category,
+        tags: editListingTarget.tagsText,
+        screenshots: editListingTarget.screenshotsText,
+        icon_url: editListingTarget.icon_url,
+        banner_url: editListingTarget.banner_url,
+        invite_url: editListingTarget.invite_url,
+        website_url: editListingTarget.website_url
+      });
+      addToast(`Updated "${editListingTarget.name}"!`, 'success');
+      setEditListingTarget(null);
+      loadAdmin();
+    } catch (err) {
+      addToast(err.message, 'error');
+    } finally {
+      setSavingListingEdit(false);
     }
   };
 
@@ -665,7 +697,8 @@ export default function AdminPage() {
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  {!(item.owner_role === 'owner' && user.role !== 'owner') && (
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
                     {item.status !== 'approved' && (
                       <button
                         onClick={() => handleApprove(item.id, item.name)}
@@ -712,6 +745,19 @@ export default function AdminPage() {
                       </button>
                     )}
                     <button
+                      onClick={() =>
+                        setEditListingTarget({
+                          ...item,
+                          tagsText: (item.tags || []).join(', '),
+                          screenshotsText: (item.screenshots || []).join('\n')
+                        })
+                      }
+                      className="px-3 py-1.5 rounded-lg bg-white/[0.05] hover:bg-purple-500/20 border border-white/10 text-purple-300 text-xs font-semibold flex items-center gap-1 transition"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                      Edit
+                    </button>
+                    <button
                       onClick={() => handleDelete(item.id, item.name)}
                       className="p-2 rounded-lg bg-white/[0.05] hover:bg-rose-500/20 border border-white/10 text-zinc-400 hover:text-rose-300 transition"
                       title="Delete"
@@ -719,6 +765,7 @@ export default function AdminPage() {
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
                   </div>
+                  )}
                 </div>
               ))}
               </div>
@@ -897,6 +944,135 @@ export default function AdminPage() {
             </button>
           </div>
         </form>
+      )}
+
+      {/* Edit Any Listing Modal */}
+      {editListingTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+          <form
+            onSubmit={handleSaveListingEdit}
+            className="glass-card rounded-2xl p-6 max-w-lg w-full space-y-4 max-h-[90vh] overflow-y-auto"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-bold text-white">Edit "{editListingTarget.name}"</h3>
+              <button
+                type="button"
+                onClick={() => setEditListingTarget(null)}
+                className="text-zinc-400 hover:text-white p-1"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-semibold text-zinc-300 mb-1">Name *</label>
+                <input
+                  required
+                  type="text"
+                  value={editListingTarget.name}
+                  onChange={(e) => setEditListingTarget({ ...editListingTarget, name: e.target.value })}
+                  className="w-full rounded-xl bg-[#07040F] border border-white/15 px-3 py-2 text-sm text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-zinc-300 mb-1">Short Tagline *</label>
+                <input
+                  required
+                  type="text"
+                  value={editListingTarget.tagline}
+                  onChange={(e) => setEditListingTarget({ ...editListingTarget, tagline: e.target.value })}
+                  className="w-full rounded-xl bg-[#07040F] border border-white/15 px-3 py-2 text-sm text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-zinc-300 mb-1">Description *</label>
+                <textarea
+                  required
+                  rows={4}
+                  value={editListingTarget.description}
+                  onChange={(e) => setEditListingTarget({ ...editListingTarget, description: e.target.value })}
+                  className="w-full rounded-xl bg-[#07040F] border border-white/15 px-3 py-2 text-sm text-white"
+                />
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-zinc-300 mb-1">Invite / Join URL</label>
+                  <input
+                    type="url"
+                    value={editListingTarget.invite_url || ''}
+                    onChange={(e) => setEditListingTarget({ ...editListingTarget, invite_url: e.target.value })}
+                    className="w-full rounded-xl bg-[#07040F] border border-white/15 px-3 py-2 text-sm text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-zinc-300 mb-1">Website URL</label>
+                  <input
+                    type="url"
+                    value={editListingTarget.website_url || ''}
+                    onChange={(e) => setEditListingTarget({ ...editListingTarget, website_url: e.target.value })}
+                    className="w-full rounded-xl bg-[#07040F] border border-white/15 px-3 py-2 text-sm text-white"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-zinc-300 mb-1">Icon URL</label>
+                  <input
+                    type="url"
+                    value={editListingTarget.icon_url || ''}
+                    onChange={(e) => setEditListingTarget({ ...editListingTarget, icon_url: e.target.value })}
+                    className="w-full rounded-xl bg-[#07040F] border border-white/15 px-3 py-2 text-sm text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-zinc-300 mb-1">Banner URL</label>
+                  <input
+                    type="url"
+                    value={editListingTarget.banner_url || ''}
+                    onChange={(e) => setEditListingTarget({ ...editListingTarget, banner_url: e.target.value })}
+                    className="w-full rounded-xl bg-[#07040F] border border-white/15 px-3 py-2 text-sm text-white"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-zinc-300 mb-1">Tags (comma separated)</label>
+                <input
+                  type="text"
+                  value={editListingTarget.tagsText}
+                  onChange={(e) => setEditListingTarget({ ...editListingTarget, tagsText: e.target.value })}
+                  className="w-full rounded-xl bg-[#07040F] border border-white/15 px-3 py-2 text-sm text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-zinc-300 mb-1">Screenshot URLs (up to 4, one per line)</label>
+                <textarea
+                  rows={2}
+                  value={editListingTarget.screenshotsText || ''}
+                  onChange={(e) => setEditListingTarget({ ...editListingTarget, screenshotsText: e.target.value })}
+                  className="w-full rounded-xl bg-[#07040F] border border-white/15 px-3 py-2 text-sm text-white"
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setEditListingTarget(null)}
+                className="px-4 py-2 rounded-xl bg-white/[0.05] text-xs font-semibold text-zinc-300"
+              >
+                Cancel
+              </button>
+              <button
+                disabled={savingListingEdit}
+                type="submit"
+                className="nova-gradient-btn px-5 py-2 rounded-xl text-xs font-bold text-white disabled:opacity-50"
+              >
+                {savingListingEdit ? 'Saving...' : 'Save Changes'}
+              </button>
+            </div>
+          </form>
+        </div>
       )}
 
       {/* Moderate User Modal (Ban / Timeout / Kick) */}
