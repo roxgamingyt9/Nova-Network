@@ -113,7 +113,7 @@ router.get('/users', async (req, res) => {
   const rows = await queryAll(
     `SELECT id, username, global_name, avatar, role, verified, guilds_json, ban_type, ban_reason, banned_until, last_seen_at, created_at
      FROM users
-     ORDER BY CASE role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END, COALESCE(last_seen_at, created_at) DESC`
+     ORDER BY CASE role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 WHEN 'moderator' THEN 2 WHEN 'web_developer' THEN 3 ELSE 4 END, COALESCE(last_seen_at, created_at) DESC`
   );
 
   const users = [];
@@ -217,8 +217,9 @@ router.post('/users/:id/role', async (req, res) => {
     return res.status(400).json({ error: 'Cannot demote an Owner account.' });
   }
   const { role } = req.body || {};
-  if (!['user', 'admin'].includes(role)) {
-    return res.status(400).json({ error: 'Role must be user or admin.' });
+  const allowedRoles = ['user', 'web_developer', 'moderator', 'admin', 'owner'];
+  if (!allowedRoles.includes(role)) {
+    return res.status(400).json({ error: 'Invalid role selected.' });
   }
 
   await execute('UPDATE users SET role = ?, updated_at = ? WHERE id = ?', [

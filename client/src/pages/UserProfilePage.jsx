@@ -87,6 +87,16 @@ export default function UserProfilePage() {
                   <Crown className="w-3 h-3" /> Owner
                 </span>
               )}
+              {profile.role === 'moderator' && (
+                <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-md bg-sky-500/15 text-sky-300 border border-sky-400/30 flex items-center gap-1">
+                  <Shield className="w-3 h-3" /> Moderator
+                </span>
+              )}
+              {profile.role === 'web_developer' && (
+                <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-400/30 flex items-center gap-1">
+                  Web Developer
+                </span>
+              )}
               {profile.role === 'admin' && (
                 <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-md bg-purple-500/15 text-purple-300 border border-purple-400/30 flex items-center gap-1">
                   <Shield className="w-3 h-3" /> Admin

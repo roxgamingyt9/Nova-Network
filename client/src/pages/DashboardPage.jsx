@@ -160,9 +160,9 @@ export default function DashboardPage() {
                 {user.global_name || user.username}
               </h1>
               {user.verified && <VerifiedBadge size="md" />}
-              {(user.role === 'admin' || user.role === 'owner') && (
+              {user.role !== 'user' && (
                 <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-md bg-amber-500/15 text-amber-300 border border-amber-400/30 flex items-center gap-1 capitalize">
-                  <Shield className="w-3 h-3" /> {user.role}
+                  <Shield className="w-3 h-3" /> {user.role.replace('_', ' ')}
                 </span>
               )}
             </div>

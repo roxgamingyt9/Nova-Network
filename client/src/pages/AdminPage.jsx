@@ -54,7 +54,7 @@ export default function AdminPage() {
   const [maintenanceMsg, setMaintenanceMsg] = useState('');
   const [savingSite, setSavingSite] = useState(false);
 
-  const isStaff = user && ['admin', 'owner'].includes(user.role);
+  const isStaff = user && ['admin', 'owner', 'moderator', 'web_developer'].includes(user.role);
 
   const loadAdmin = useCallback(async () => {
     if (!isStaff) return;
@@ -181,11 +181,10 @@ export default function AdminPage() {
     }
   };
 
-  const handleToggleRole = async (targetUser) => {
-    const nextRole = targetUser.role === 'admin' ? 'user' : 'admin';
+  const handleSetRole = async (targetUser, nextRole) => {
     try {
       await api.setUserRole(targetUser.id, nextRole);
-      addToast(`Updated ${targetUser.username} to ${nextRole}`, 'success');
+      addToast(`Updated ${targetUser.global_name || targetUser.username} to ${nextRole.replace('_', ' ')}`, 'success');
       loadAdmin();
     } catch (err) {
       addToast(err.message, 'error');
@@ -445,10 +444,14 @@ export default function AdminPage() {
                             ? 'bg-amber-500/15 text-amber-300 border-amber-400/30'
                             : u.role === 'admin'
                             ? 'bg-purple-500/15 text-purple-300 border-purple-400/30'
+                            : u.role === 'moderator'
+                            ? 'bg-sky-500/15 text-sky-300 border-sky-400/30'
+                            : u.role === 'web_developer'
+                            ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/30'
                             : 'bg-white/[0.05] text-zinc-400 border-white/10'
                         }`}
                       >
-                        {u.role}
+                        {u.role.replace('_', ' ')}
                       </span>
                       {u.ban_type && (
                         <span className="text-[10px] font-mono uppercase font-semibold px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 border border-rose-500/35">
@@ -493,12 +496,18 @@ export default function AdminPage() {
                           <BadgeCheck className="w-3.5 h-3.5" />
                           {u.verified ? 'Verified' : 'Verify'}
                         </button>
-                        <button
-                          onClick={() => handleToggleRole(u)}
-                          className="px-3 py-1.5 rounded-lg bg-white/[0.05] hover:bg-purple-500/20 border border-white/10 text-xs font-medium text-purple-300 transition"
+                        <select
+                          value={u.role}
+                          onChange={(e) => handleSetRole(u, e.target.value)}
+                          className="px-2.5 py-1.5 rounded-lg bg-[#07040F] border border-purple-400/30 text-xs font-medium text-purple-200 focus:outline-none"
+                          title="Assign role"
                         >
-                          {u.role === 'admin' ? 'Remove Admin' : 'Make Admin'}
-                        </button>
+                          <option value="user">User</option>
+                          <option value="web_developer">Web Developer</option>
+                          <option value="moderator">Moderator</option>
+                          <option value="admin">Admin</option>
+                          <option value="owner">Owner</option>
+                        </select>
                       </>
                     )}
 

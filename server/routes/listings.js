@@ -227,7 +227,7 @@ router.get('/:slug', optionalAuth, async (req, res) => {
 
   if (row.status !== 'approved') {
     const isOwner = req.user && req.user.id === row.owner_id;
-    const isAdmin = req.user && ['admin', 'owner'].includes(req.user.role);
+    const isAdmin = req.user && ['admin', 'owner', 'moderator', 'web_developer'].includes(req.user.role);
     if (!isOwner && !isAdmin) {
       return res.status(403).json({ error: 'This listing is not publicly available.' });
     }
@@ -291,11 +291,13 @@ router.post('/', requireAuth, async (req, res) => {
     return res.status(400).json({ error: 'Name, tagline, description, and category are required.' });
   }
 
+  const isOwnerUser = req.user.role === 'owner';
+
   let isVerifiedGuild = false;
   if (type === 'server' && guild_id) {
     const userGuilds = req.user.guilds || [];
     const ownsGuild = userGuilds.some((g) => g.id === guild_id);
-    if (!ownsGuild) {
+    if (!ownsGuild && !isOwnerUser) {
       return res.status(403).json({ error: 'Selected Discord server is not in your eligible servers.' });
     }
     isVerifiedGuild = true;
@@ -306,49 +308,51 @@ router.post('/', requireAuth, async (req, res) => {
     resolvedInviteUrl = `https://discord.com/oauth2/authorize?client_id=${encodeURIComponent(discord_id.trim())}&scope=bot%20applications.commands&permissions=0`;
   }
 
-  // Prevent duplicate spam: 1 server / bot / website can only be listed once
-  if (type === 'server' && guild_id) {
-    const dupGuild = await queryOne(
-      "SELECT id FROM listings WHERE type = 'server' AND guild_id = ?",
-      [String(guild_id)]
-    );
-    if (dupGuild) {
-      return res.status(409).json({
-        error: 'This Discord server is already listed on NOVA NETWORK. Each server can only be posted once.'
-      });
+  // Prevent duplicate spam for regular users; Owners can upload duplicates freely
+  if (!isOwnerUser) {
+    if (type === 'server' && guild_id) {
+      const dupGuild = await queryOne(
+        "SELECT id FROM listings WHERE type = 'server' AND guild_id = ?",
+        [String(guild_id)]
+      );
+      if (dupGuild) {
+        return res.status(409).json({
+          error: 'This Discord server is already listed on NOVA NETWORK. Each server can only be posted once.'
+        });
+      }
     }
-  }
-  if (resolvedInviteUrl) {
-    const dupInvite = await queryOne(
-      'SELECT id FROM listings WHERE LOWER(invite_url) = LOWER(?)',
-      [resolvedInviteUrl]
-    );
-    if (dupInvite) {
-      return res.status(409).json({
-        error: 'A listing with this invite link already exists on NOVA NETWORK.'
-      });
+    if (resolvedInviteUrl) {
+      const dupInvite = await queryOne(
+        'SELECT id FROM listings WHERE LOWER(invite_url) = LOWER(?)',
+        [resolvedInviteUrl]
+      );
+      if (dupInvite) {
+        return res.status(409).json({
+          error: 'A listing with this invite link already exists on NOVA NETWORK.'
+        });
+      }
     }
-  }
-  if (type === 'bot' && discord_id?.trim()) {
-    const dupBot = await queryOne(
-      "SELECT id FROM listings WHERE type = 'bot' AND discord_id = ?",
-      [discord_id.trim()]
-    );
-    if (dupBot) {
-      return res.status(409).json({
-        error: 'This Discord bot is already listed on NOVA NETWORK.'
-      });
+    if (type === 'bot' && discord_id?.trim()) {
+      const dupBot = await queryOne(
+        "SELECT id FROM listings WHERE type = 'bot' AND discord_id = ?",
+        [discord_id.trim()]
+      );
+      if (dupBot) {
+        return res.status(409).json({
+          error: 'This Discord bot is already listed on NOVA NETWORK.'
+        });
+      }
     }
-  }
-  if (type === 'website' && website_url?.trim()) {
-    const dupWeb = await queryOne(
-      "SELECT id FROM listings WHERE type = 'website' AND LOWER(website_url) = LOWER(?)",
-      [website_url.trim()]
-    );
-    if (dupWeb) {
-      return res.status(409).json({
-        error: 'This website is already listed on NOVA NETWORK.'
-      });
+    if (type === 'website' && website_url?.trim()) {
+      const dupWeb = await queryOne(
+        "SELECT id FROM listings WHERE type = 'website' AND LOWER(website_url) = LOWER(?)",
+        [website_url.trim()]
+      );
+      if (dupWeb) {
+        return res.status(409).json({
+          error: 'This website is already listed on NOVA NETWORK.'
+        });
+      }
     }
   }
 
@@ -436,7 +440,7 @@ router.put('/:id', requireAuth, async (req, res) => {
   if (!listing) {
     return res.status(404).json({ error: 'Listing not found.' });
   }
-  if (listing.owner_id !== req.user.id && !['admin', 'owner'].includes(req.user.role)) {
+  if (listing.owner_id !== req.user.id && !['admin', 'owner', 'moderator', 'web_developer'].includes(req.user.role)) {
     return res.status(403).json({ error: 'You do not have permission to edit this listing.' });
   }
 
@@ -508,7 +512,7 @@ router.post('/:id/sync-invite', requireAuth, async (req, res) => {
   if (!listing) {
     return res.status(404).json({ error: 'Listing not found.' });
   }
-  if (listing.owner_id !== req.user.id && !['admin', 'owner'].includes(req.user.role)) {
+  if (listing.owner_id !== req.user.id && !['admin', 'owner', 'moderator', 'web_developer'].includes(req.user.role)) {
     return res.status(403).json({ error: 'Not authorized.' });
   }
   const stats = await fetchDiscordInviteStats(listing.invite_url);
@@ -529,10 +533,10 @@ router.post('/:id/bump', requireAuth, async (req, res) => {
   if (!listing) {
     return res.status(404).json({ error: 'Listing not found.' });
   }
-  if (listing.owner_id !== req.user.id && !['admin', 'owner'].includes(req.user.role)) {
+  if (listing.owner_id !== req.user.id && !['admin', 'owner', 'moderator', 'web_developer'].includes(req.user.role)) {
     return res.status(403).json({ error: 'Only the listing owner can bump it.' });
   }
-  if (listing.bumped_at) {
+  if (listing.bumped_at && req.user.role !== 'owner') {
     const nextAllowed = new Date(listing.bumped_at).getTime() + 6 * 60 * 60 * 1000;
     if (nextAllowed > Date.now()) {
       const minsLeft = Math.ceil((nextAllowed - Date.now()) / 60000);
@@ -551,7 +555,7 @@ router.post('/:id/test-webhook', requireAuth, async (req, res) => {
   if (!listing) {
     return res.status(404).json({ error: 'Listing not found.' });
   }
-  if (listing.owner_id !== req.user.id && !['admin', 'owner'].includes(req.user.role)) {
+  if (listing.owner_id !== req.user.id && !['admin', 'owner', 'moderator', 'web_developer'].includes(req.user.role)) {
     return res.status(403).json({ error: 'Not authorized.' });
   }
   const targetUrl = String(req.body?.webhook_url || listing.webhook_url || '').trim();
@@ -604,7 +608,7 @@ router.delete('/:id', requireAuth, async (req, res) => {
   if (!listing) {
     return res.status(404).json({ error: 'Listing not found.' });
   }
-  if (listing.owner_id !== req.user.id && !['admin', 'owner'].includes(req.user.role)) {
+  if (listing.owner_id !== req.user.id && !['admin', 'owner', 'moderator', 'web_developer'].includes(req.user.role)) {
     return res.status(403).json({ error: 'You do not have permission to delete this listing.' });
   }
   await execute('DELETE FROM listings WHERE id = ?', [listing.id]);

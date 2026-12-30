@@ -96,8 +96,8 @@ async function requireAdmin(req, res, next) {
   if (user._ban) {
     return res.status(403).json({ error: 'Account restricted.', banned: true, ban: user._ban });
   }
-  if (!['admin', 'owner'].includes(user.role)) {
-    return res.status(403).json({ error: 'Admin or Owner privileges required.' });
+  if (!['admin', 'owner', 'moderator', 'web_developer'].includes(user.role)) {
+    return res.status(403).json({ error: 'Staff privileges required.' });
   }
   req.user = user;
   next();
