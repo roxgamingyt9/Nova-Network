@@ -608,6 +608,19 @@ router.delete('/:id', requireAuth, async (req, res) => {
     return res.status(403).json({ error: 'You do not have permission to delete this listing.' });
   }
   await execute('DELETE FROM listings WHERE id = ?', [listing.id]);
+  if (['admin', 'owner'].includes(req.user.role) && listing.owner_id !== req.user.id) {
+    await execute(
+      'INSERT INTO audit_logs (actor_id, actor_name, action, target_name, details, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+      [
+        req.user.id,
+        req.user.global_name || req.user.username,
+        'DELETE_LISTING',
+        listing.name,
+        `Deleted ${listing.type}`,
+        new Date().toISOString()
+      ]
+    ).catch(() => {});
+  }
   res.json({ ok: true });
 });
 

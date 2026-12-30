@@ -37,6 +37,7 @@ export default function AdminPage() {
   const [auditLogs, setAuditLogs] = useState([]);
   const [userSearch, setUserSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [typeFilter, setTypeFilter] = useState('all');
   const [loading, setLoading] = useState(true);
 
   const [rejectTarget, setRejectTarget] = useState(null);
@@ -557,31 +558,59 @@ export default function AdminPage() {
       {/* SECTION: LISTINGS */}
       {section === 'listings' && (
         <div className="space-y-4">
-          <div className="flex flex-wrap gap-2">
-            {['all', 'pending', 'approved', 'rejected'].map((s) => (
-              <button
-                key={s}
-                onClick={() => setStatusFilter(s)}
-                className={`px-4 py-1.5 rounded-xl text-xs font-semibold uppercase tracking-wider transition ${
-                  statusFilter === s
-                    ? 'nova-gradient-btn text-white'
-                    : 'bg-white/[0.04] hover:bg-white/[0.08] text-zinc-300 border border-white/[0.08]'
-                }`}
-              >
-                {s}
-              </button>
-            ))}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap gap-2">
+              {[
+                { key: 'all', label: 'All Types' },
+                { key: 'server', label: 'Servers' },
+                { key: 'bot', label: 'Bots' },
+                { key: 'website', label: 'Websites' },
+                { key: 'app', label: 'Apps' }
+              ].map((t) => (
+                <button
+                  key={t.key}
+                  onClick={() => setTypeFilter(t.key)}
+                  className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition ${
+                    typeFilter === t.key
+                      ? 'nova-gradient-btn text-white'
+                      : 'bg-white/[0.04] hover:bg-white/[0.08] text-zinc-300 border border-white/[0.08]'
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              {['all', 'pending', 'approved', 'rejected'].map((s) => (
+                <button
+                  key={s}
+                  onClick={() => setStatusFilter(s)}
+                  className={`px-3 py-1.5 rounded-xl text-[11px] font-semibold uppercase tracking-wider transition ${
+                    statusFilter === s
+                      ? 'bg-purple-500/25 border border-purple-400/50 text-white'
+                      : 'bg-white/[0.04] hover:bg-white/[0.08] text-zinc-400 border border-white/[0.08]'
+                  }`}
+                >
+                  {s}
+                </button>
+              ))}
+            </div>
           </div>
 
-          {loading ? (
-            <div className="h-64 glass-card rounded-2xl animate-pulse" />
-          ) : listings.length === 0 ? (
-            <div className="surface-panel rounded-2xl p-10 text-center">
-              <p className="text-white font-bold">No listings in "{statusFilter}"</p>
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {listings.map((item) => (
+          {(() => {
+            const visibleListings = listings.filter((l) =>
+              typeFilter === 'all' ? true : l.type === typeFilter
+            );
+            return loading ? (
+              <div className="h-64 glass-card rounded-2xl animate-pulse" />
+            ) : visibleListings.length === 0 ? (
+              <div className="surface-panel rounded-2xl p-10 text-center">
+                <p className="text-white font-bold">No listings found</p>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {visibleListings.map((item) => (
                 <div
                   key={item.id}
                   className="surface-panel rounded-2xl p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
@@ -683,8 +712,9 @@ export default function AdminPage() {
                   </div>
                 </div>
               ))}
-            </div>
-          )}
+              </div>
+            );
+          })()}
         </div>
       )}
 
