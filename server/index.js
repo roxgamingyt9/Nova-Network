@@ -4,7 +4,7 @@ const cookieParser = require('cookie-parser');
 const path = require('path');
 const fs = require('fs');
 
-const { initDb, queryAll, USE_POSTGRES } = require('./db');
+const { initDb, queryAll, queryOne, USE_POSTGRES } = require('./db');
 const { seedDatabase } = require('./seed');
 const authRoutes = require('./routes/auth');
 const listingsRoutes = require('./routes/listings');
@@ -49,6 +49,42 @@ async function startServer() {
         maintenance_mode: false,
         maintenance_message: ''
       });
+    }
+  });
+
+  app.get('/api/users/:username', async (req, res) => {
+    try {
+      const target = await queryOne(
+        'SELECT id, username, global_name, avatar, role, created_at FROM users WHERE username = ?',
+        [req.params.username]
+      );
+      if (!target) {
+        return res.status(404).json({ error: 'Creator profile not found.' });
+      }
+      const rows = await queryAll(
+        `SELECT l.*, u.username AS owner_username, u.global_name AS owner_global_name, u.avatar AS owner_avatar
+         FROM listings l
+         LEFT JOIN users u ON l.owner_id = u.id
+         WHERE l.owner_id = ? AND l.status = 'approved'
+         ORDER BY l.votes_count DESC, l.created_at DESC`,
+        [target.id]
+      );
+      const listings = rows.map((r) => ({
+        ...r,
+        tags: JSON.parse(r.tags_json || '[]'),
+        featured: Boolean(r.featured),
+        rating_avg: Number(r.rating_avg || 0),
+        rating_count: r.rating_count || 0
+      }));
+      const totalVotes = listings.reduce((acc, l) => acc + (l.votes_count || 0), 0);
+      const totalViews = listings.reduce((acc, l) => acc + (l.views_count || 0), 0);
+      res.json({
+        profile: target,
+        stats: { count: listings.length, totalVotes, totalViews },
+        listings
+      });
+    } catch (err) {
+      res.status(500).json({ error: 'Failed to load creator profile.' });
     }
   });
 

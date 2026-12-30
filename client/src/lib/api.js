@@ -19,6 +19,7 @@ async function request(url, options = {}) {
 
 export const api = {
   getSiteStatus: () => request('/api/site/status'),
+  getUserProfile: (username) => request(`/api/users/${encodeURIComponent(username)}`),
   getAuthConfig: () => request('/api/auth/config'),
   getMe: () => request('/api/auth/me'),
   demoLogin: (role = 'user', accessKey = '') =>
@@ -42,6 +43,13 @@ export const api = {
     request(`/api/listings/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
   syncListingInvite: (id) =>
     request(`/api/listings/${id}/sync-invite`, { method: 'POST' }),
+  bumpListing: (id) =>
+    request(`/api/listings/${id}/bump`, { method: 'POST' }),
+  testListingWebhook: (id, webhook_url) =>
+    request(`/api/listings/${id}/test-webhook`, {
+      method: 'POST',
+      body: JSON.stringify({ webhook_url })
+    }),
   reportListing: (id, reason) =>
     request(`/api/listings/${id}/report`, { method: 'POST', body: JSON.stringify({ reason }) }),
   deleteListing: (id) => request(`/api/listings/${id}`, { method: 'DELETE' }),
@@ -73,5 +81,6 @@ export const api = {
   resolveReport: (id, action = 'dismiss') =>
     request(`/api/admin/reports/${id}/resolve`, { method: 'POST', body: JSON.stringify({ action }) }),
   updateSiteSettings: (payload) =>
-    request('/api/admin/site-settings', { method: 'PUT', body: JSON.stringify(payload) })
+    request('/api/admin/site-settings', { method: 'PUT', body: JSON.stringify(payload) }),
+  getAuditLogs: () => request('/api/admin/audit-logs')
 };

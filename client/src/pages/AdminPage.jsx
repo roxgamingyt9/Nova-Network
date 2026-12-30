@@ -32,6 +32,7 @@ export default function AdminPage() {
   const [listings, setListings] = useState([]);
   const [usersList, setUsersList] = useState([]);
   const [reports, setReports] = useState([]);
+  const [auditLogs, setAuditLogs] = useState([]);
   const [userSearch, setUserSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [loading, setLoading] = useState(true);
@@ -56,17 +57,19 @@ export default function AdminPage() {
     if (!isStaff) return;
     setLoading(true);
     try {
-      const [statsRes, listRes, usersRes, reportsRes, siteRes] = await Promise.all([
+      const [statsRes, listRes, usersRes, reportsRes, siteRes, auditRes] = await Promise.all([
         api.getAdminStats(),
         api.getAdminListings(statusFilter === 'all' ? '' : statusFilter),
         api.getAdminUsers(),
         api.getAdminReports(),
-        api.getSiteStatus()
+        api.getSiteStatus(),
+        api.getAuditLogs()
       ]);
       setStats(statsRes);
       setListings(listRes.listings || []);
       setUsersList(usersRes.users || []);
       setReports(reportsRes.reports || []);
+      setAuditLogs(auditRes.logs || []);
       setSiteAnnouncement(siteRes.announcement_text || '');
       setSiteAnnouncementType(siteRes.announcement_type || 'promo');
       setMaintenanceMode(Boolean(siteRes.maintenance_mode));
@@ -346,6 +349,17 @@ export default function AdminPage() {
         >
           <Flag className="w-3.5 h-3.5" />
           Reports ({reports.filter((r) => r.status === 'open').length} open)
+        </button>
+        <button
+          onClick={() => setSection('audit')}
+          className={`px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition ${
+            section === 'audit'
+              ? 'nova-gradient-btn text-white'
+              : 'bg-white/[0.04] hover:bg-white/[0.08] text-zinc-300 border border-white/[0.08]'
+          }`}
+        >
+          <Activity className="w-3.5 h-3.5 text-purple-400" />
+          Audit Log ({auditLogs.length})
         </button>
         {user.role === 'owner' && (
           <button
@@ -670,6 +684,39 @@ export default function AdminPage() {
                     </button>
                   </div>
                 )}
+              </div>
+            ))
+          )}
+        </div>
+      )}
+
+      {/* SECTION: AUDIT LOG */}
+      {section === 'audit' && (
+        <div className="space-y-2.5">
+          {auditLogs.length === 0 ? (
+            <div className="surface-panel rounded-2xl p-10 text-center text-sm text-zinc-400">
+              No staff actions logged yet.
+            </div>
+          ) : (
+            auditLogs.map((log) => (
+              <div
+                key={log.id}
+                className="surface-panel rounded-xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+              >
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <span className="font-mono font-semibold px-2 py-0.5 rounded bg-purple-500/15 text-purple-300 border border-purple-400/25">
+                    {log.action}
+                  </span>
+                  <span className="font-semibold text-white">{log.actor_name}</span>
+                  <span className="text-zinc-500">→</span>
+                  <span className="text-zinc-200 font-medium">{log.target_name}</span>
+                  {log.details && (
+                    <span className="text-zinc-400">({log.details})</span>
+                  )}
+                </div>
+                <span className="text-[11px] font-mono text-zinc-500 shrink-0">
+                  {new Date(log.created_at).toLocaleString()}
+                </span>
               </div>
             ))
           )}

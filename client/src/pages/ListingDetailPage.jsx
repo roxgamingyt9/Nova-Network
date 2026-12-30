@@ -398,12 +398,21 @@ export default function ListingDetailPage() {
             <div className="space-y-3 text-xs">
               <div className="flex items-center justify-between text-slate-300">
                 <span className="text-slate-400">Owner</span>
-                <span className="font-semibold flex items-center gap-1.5">
-                  {listing.owner_avatar && (
-                    <img src={listing.owner_avatar} alt="" className="w-4 h-4 rounded-full" />
-                  )}
-                  {listing.owner_global_name || listing.owner_username}
-                </span>
+                {listing.owner_username ? (
+                  <Link
+                    to={`/user/${encodeURIComponent(listing.owner_username)}`}
+                    className="font-semibold flex items-center gap-1.5 text-purple-300 hover:text-white transition"
+                  >
+                    {listing.owner_avatar && (
+                      <img src={listing.owner_avatar} alt="" className="w-4 h-4 rounded-full" />
+                    )}
+                    {listing.owner_global_name || listing.owner_username}
+                  </Link>
+                ) : (
+                  <span className="font-semibold flex items-center gap-1.5">
+                    {listing.owner_global_name || 'Creator'}
+                  </span>
+                )}
               </div>
               {listing.server_count > 0 && (
                 <div className="flex items-center justify-between text-slate-300">

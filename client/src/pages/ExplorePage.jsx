@@ -172,6 +172,7 @@ export default function ExplorePage() {
               className="bg-[#0b0d17] border border-white/[0.1] rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-violet-500"
             >
               <option value="votes">Most Voted</option>
+              <option value="bumped">Recently Bumped</option>
               <option value="rating">Highest Rated</option>
               <option value="newest">Newest</option>
             </select>

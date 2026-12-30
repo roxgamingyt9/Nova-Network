@@ -99,6 +99,7 @@ async function formatListing(row, userId = null) {
     isFavorited,
     hasVoted,
     vote_next_at,
+    bumped_at: row.bumped_at || null,
     created_at: row.created_at,
     updated_at: row.updated_at
   };
@@ -150,6 +151,8 @@ router.get('/', optionalAuth, async (req, res) => {
     orderBy = 'l.rating_avg DESC, l.rating_count DESC';
   } else if (sort === 'newest') {
     orderBy = 'l.created_at DESC';
+  } else if (sort === 'bumped') {
+    orderBy = 'COALESCE(l.bumped_at, l.created_at) DESC';
   } else if (sort === 'votes') {
     orderBy = 'l.votes_count DESC, l.rating_avg DESC';
   }
@@ -337,16 +340,18 @@ router.post('/', requireAuth, async (req, res) => {
     ]
   );
 
-  // Notify all admins of new submission
-  const admins = await queryAll("SELECT id FROM users WHERE role = 'admin'");
-  for (const admin of admins) {
+  // Notify admins/owners of new published listing
+  const staff = await queryAll("SELECT id FROM users WHERE role IN ('admin', 'owner')");
+  for (const s of staff) {
+    if (s.id === req.user.id) continue;
     await execute(
       `INSERT INTO notifications (user_id, type, title, message, link, is_read, created_at)
-       VALUES (?, 'system', ?, ?, '/admin', 0, ?)`,
+       VALUES (?, 'system', ?, ?, ?, 0, ?)`,
       [
-        admin.id,
-        'New Submission Awaiting Review',
-        `${req.user.global_name || req.user.username} submitted "${name.trim()}" (${type}).`,
+        s.id,
+        'New Listing Published',
+        `${req.user.global_name || req.user.username} published "${name.trim()}" (${type}).`,
+        `/listing/${slug}`,
         now
       ]
     );
@@ -447,6 +452,65 @@ router.post('/:id/sync-invite', requireAuth, async (req, res) => {
   );
 
   res.json({ ok: true, member_count: stats.member_count, online_count: stats.online_count });
+});
+
+router.post('/:id/bump', requireAuth, async (req, res) => {
+  const listing = await queryOne('SELECT * FROM listings WHERE id = ?', [req.params.id]);
+  if (!listing) {
+    return res.status(404).json({ error: 'Listing not found.' });
+  }
+  if (listing.owner_id !== req.user.id && !['admin', 'owner'].includes(req.user.role)) {
+    return res.status(403).json({ error: 'Only the listing owner can bump it.' });
+  }
+  if (listing.bumped_at) {
+    const nextAllowed = new Date(listing.bumped_at).getTime() + 6 * 60 * 60 * 1000;
+    if (nextAllowed > Date.now()) {
+      const minsLeft = Math.ceil((nextAllowed - Date.now()) / 60000);
+      return res.status(429).json({
+        error: `You can bump "${listing.name}" again in ${Math.floor(minsLeft / 60)}h ${minsLeft % 60}m.`
+      });
+    }
+  }
+  const now = new Date().toISOString();
+  await execute('UPDATE listings SET bumped_at = ?, updated_at = ? WHERE id = ?', [now, now, listing.id]);
+  res.json({ ok: true, bumped_at: now });
+});
+
+router.post('/:id/test-webhook', requireAuth, async (req, res) => {
+  const listing = await queryOne('SELECT * FROM listings WHERE id = ?', [req.params.id]);
+  if (!listing) {
+    return res.status(404).json({ error: 'Listing not found.' });
+  }
+  if (listing.owner_id !== req.user.id && !['admin', 'owner'].includes(req.user.role)) {
+    return res.status(403).json({ error: 'Not authorized.' });
+  }
+  const targetUrl = String(req.body?.webhook_url || listing.webhook_url || '').trim();
+  if (!/^https:\/\/(discord\.com|discordapp\.com)\/api\/webhooks\//i.test(targetUrl)) {
+    return res.status(400).json({ error: 'Please enter a valid Discord Webhook URL first.' });
+  }
+  try {
+    const hookRes = await fetch(targetUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        username: 'NOVA NETWORK',
+        embeds: [
+          {
+            title: `Webhook Connected: ${listing.name}`,
+            description: 'Test alert succeeded! You will receive live vote and review notifications here.',
+            color: 0xa855f7,
+            timestamp: new Date().toISOString()
+          }
+        ]
+      })
+    });
+    if (!hookRes.ok) {
+      return res.status(400).json({ error: `Discord returned status ${hookRes.status}. Check your webhook URL.` });
+    }
+    res.json({ ok: true });
+  } catch {
+    res.status(400).json({ error: 'Failed to reach Discord webhook URL.' });
+  }
 });
 
 router.post('/:id/report', requireAuth, async (req, res) => {

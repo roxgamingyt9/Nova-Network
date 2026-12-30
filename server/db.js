@@ -71,6 +71,7 @@ async function initDb() {
         votes_count INTEGER NOT NULL DEFAULT 0,
         rating_avg REAL NOT NULL DEFAULT 0,
         rating_count INTEGER NOT NULL DEFAULT 0,
+        bumped_at TEXT DEFAULT NULL,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
       );
@@ -124,6 +125,16 @@ async function initDb() {
       CREATE TABLE IF NOT EXISTS site_settings (
         key TEXT PRIMARY KEY,
         value TEXT NOT NULL DEFAULT ''
+      );
+
+      CREATE TABLE IF NOT EXISTS audit_logs (
+        id SERIAL PRIMARY KEY,
+        actor_id TEXT NOT NULL,
+        actor_name TEXT NOT NULL,
+        action TEXT NOT NULL,
+        target_name TEXT NOT NULL,
+        details TEXT DEFAULT '',
+        created_at TEXT NOT NULL
       );
     `);
 
@@ -250,6 +261,16 @@ async function initDb() {
       key TEXT PRIMARY KEY,
       value TEXT NOT NULL DEFAULT ''
     );
+
+    CREATE TABLE IF NOT EXISTS audit_logs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      actor_id TEXT NOT NULL,
+      actor_name TEXT NOT NULL,
+      action TEXT NOT NULL,
+      target_name TEXT NOT NULL,
+      details TEXT DEFAULT '',
+      created_at TEXT NOT NULL
+    );
   `);
 
   const ensureColumn = (table, column, definition) => {
@@ -270,6 +291,7 @@ async function initDb() {
   ensureColumn('listings', 'views_count', 'INTEGER NOT NULL DEFAULT 0');
   ensureColumn('listings', 'online_count', 'INTEGER NOT NULL DEFAULT 0');
   ensureColumn('listings', 'webhook_url', 'TEXT DEFAULT NULL');
+  ensureColumn('listings', 'bumped_at', 'TEXT DEFAULT NULL');
 
   saveDb();
   console.log('Connected to local SQLite database');
@@ -306,7 +328,7 @@ async function queryOne(sql, params = []) {
 async function execute(sql, params = []) {
   if (USE_POSTGRES) {
     let pgSql = toPgSql(sql).trim();
-    const isSerialInsert = /^INSERT\s+INTO\s+(listings|votes|favorites|reviews|notifications|reports)\b/i.test(
+    const isSerialInsert = /^INSERT\s+INTO\s+(listings|votes|favorites|reviews|notifications|reports|audit_logs)\b/i.test(
       pgSql
     );
     if (isSerialInsert && !/\bRETURNING\b/i.test(pgSql)) {

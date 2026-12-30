@@ -6,6 +6,31 @@ const router = express.Router();
 
 router.use(requireAdmin);
 
+async function recordAudit(actor, action, targetName, details = '') {
+  try {
+    await execute(
+      'INSERT INTO audit_logs (actor_id, actor_name, action, target_name, details, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+      [
+        actor.id,
+        actor.global_name || actor.username,
+        action,
+        targetName,
+        String(details || '').slice(0, 300),
+        new Date().toISOString()
+      ]
+    );
+  } catch {
+    // non-fatal
+  }
+}
+
+router.get('/audit-logs', async (req, res) => {
+  const logs = await queryAll(
+    'SELECT * FROM audit_logs ORDER BY created_at DESC LIMIT 100'
+  );
+  res.json({ logs });
+});
+
 router.put('/site-settings', async (req, res) => {
   if (req.user.role !== 'owner') {
     return res.status(403).json({ error: 'Only Owners can update site announcement and maintenance settings.' });
@@ -138,6 +163,7 @@ router.post('/users/:id/moderate', async (req, res) => {
       'UPDATE users SET ban_type = NULL, ban_reason = NULL, banned_until = NULL WHERE id = ?',
       [target.id]
     );
+    await recordAudit(req.user, 'UNBAN_USER', target.global_name || target.username, 'Cleared restriction');
     return res.json({ ok: true, action: 'unban' });
   }
 
@@ -160,6 +186,13 @@ router.post('/users/:id/moderate', async (req, res) => {
   await execute(
     'UPDATE users SET ban_type = ?, ban_reason = ?, banned_until = ? WHERE id = ?',
     [action, cleanReason, bannedUntil, target.id]
+  );
+
+  await recordAudit(
+    req.user,
+    `${action.toUpperCase()}_USER`,
+    target.global_name || target.username,
+    cleanReason
   );
 
   res.json({
@@ -192,6 +225,8 @@ router.post('/users/:id/role', async (req, res) => {
     new Date().toISOString(),
     target.id
   ]);
+
+  await recordAudit(req.user, 'CHANGE_ROLE', target.global_name || target.username, `Set role to ${role}`);
 
   res.json({ ok: true, role });
 });
