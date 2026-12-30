@@ -265,6 +265,7 @@ function parseScreenshots(input) {
 }
 
 router.post('/', requireAuth, async (req, res) => {
+  try {
   const {
     type,
     name,
@@ -433,6 +434,10 @@ router.post('/', requireAuth, async (req, res) => {
   );
 
   res.status(201).json({ listing: await formatListing(created, req.user.id) });
+  } catch (err) {
+    console.error('Create listing error:', err);
+    res.status(500).json({ error: err.message || 'Failed to publish listing.' });
+  }
 });
 
 router.put('/:id', requireAuth, async (req, res) => {

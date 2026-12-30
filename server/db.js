@@ -139,6 +139,19 @@ async function initDb() {
         details TEXT DEFAULT '',
         created_at TEXT NOT NULL
       );
+
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS verified INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS ban_type TEXT DEFAULT NULL;
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS ban_reason TEXT DEFAULT NULL;
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS banned_until TEXT DEFAULT NULL;
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS last_seen_at TEXT DEFAULT NULL;
+
+      ALTER TABLE listings ADD COLUMN IF NOT EXISTS views_count INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE listings ADD COLUMN IF NOT EXISTS online_count INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE listings ADD COLUMN IF NOT EXISTS webhook_url TEXT DEFAULT NULL;
+      ALTER TABLE listings ADD COLUMN IF NOT EXISTS bumped_at TEXT DEFAULT NULL;
+      ALTER TABLE listings ADD COLUMN IF NOT EXISTS verified INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE listings ADD COLUMN IF NOT EXISTS screenshots_json TEXT NOT NULL DEFAULT '[]';
     `);
 
     console.log('Connected to PostgreSQL cloud database');

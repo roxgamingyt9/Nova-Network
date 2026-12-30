@@ -97,6 +97,12 @@ async function startServer() {
   app.use('/api/notifications', notificationsRoutes);
   app.use('/api/admin', adminRoutes);
 
+  app.use((err, req, res, next) => {
+    console.error('Unhandled server error:', err);
+    if (res.headersSent) return next(err);
+    res.status(500).json({ error: err?.message || 'Internal server error.' });
+  });
+
   // Serve built frontend in production or single-port mode
   const distPath = path.join(__dirname, '..', 'client', 'dist');
   if (fs.existsSync(distPath)) {
