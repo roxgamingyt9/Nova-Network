@@ -6,7 +6,7 @@ const fs = require('fs');
 
 const { initDb, queryAll, queryOne, execute, USE_POSTGRES } = require('./db');
 const { seedDatabase } = require('./seed');
-const { optionalAuth } = require('./middleware/auth');
+const { optionalAuth, requireAuth } = require('./middleware/auth');
 const authRoutes = require('./routes/auth');
 const listingsRoutes = require('./routes/listings');
 const notificationsRoutes = require('./routes/notifications');
@@ -145,6 +145,97 @@ async function startServer() {
       console.error('Bug report error:', err);
       res.status(500).json({ error: 'Failed to submit bug report.' });
     }
+  });
+
+  app.get('/api/dev-announcements', optionalAuth, async (req, res) => {
+    try {
+      const rows = await queryAll(
+        `SELECT d.*, u.username, u.global_name, u.avatar, u.role, u.verified
+         FROM dev_announcements d
+         JOIN users u ON d.user_id = u.id
+         ORDER BY d.created_at DESC
+         LIMIT 100`
+      );
+      const allReactions = await queryAll(
+        'SELECT announcement_id, user_id, emoji FROM dev_announcement_reactions'
+      );
+      const messages = rows.map((r) => {
+        const counts = {};
+        const userReactions = [];
+        for (const rx of allReactions) {
+          if (Number(rx.announcement_id) === Number(r.id)) {
+            counts[rx.emoji] = (counts[rx.emoji] || 0) + 1;
+            if (req.user && rx.user_id === req.user.id) {
+              userReactions.push(rx.emoji);
+            }
+          }
+        }
+        return {
+          ...r,
+          verified: r.role === 'owner' || Boolean(r.verified),
+          reactions: counts,
+          userReactions
+        };
+      });
+      res.json({ messages });
+    } catch {
+      res.status(500).json({ error: 'Failed to load dev announcements.' });
+    }
+  });
+
+  app.post('/api/dev-announcements/:id/react', requireAuth, async (req, res) => {
+    const emoji = String(req.body?.emoji || '').trim();
+    if (!emoji || emoji.length > 16) {
+      return res.status(400).json({ error: 'Invalid reaction emoji.' });
+    }
+    const post = await queryOne('SELECT id FROM dev_announcements WHERE id = ?', [req.params.id]);
+    if (!post) {
+      return res.status(404).json({ error: 'Announcement not found.' });
+    }
+    const existing = await queryOne(
+      'SELECT id FROM dev_announcement_reactions WHERE announcement_id = ? AND user_id = ? AND emoji = ?',
+      [post.id, req.user.id, emoji]
+    );
+    if (existing) {
+      await execute('DELETE FROM dev_announcement_reactions WHERE id = ?', [existing.id]);
+      return res.json({ ok: true, reacted: false });
+    }
+    await execute(
+      'INSERT INTO dev_announcement_reactions (announcement_id, user_id, emoji, created_at) VALUES (?, ?, ?, ?)',
+      [post.id, req.user.id, emoji, new Date().toISOString()]
+    );
+    res.json({ ok: true, reacted: true });
+  });
+
+  app.post('/api/dev-announcements', requireAuth, async (req, res) => {
+    if (!['owner', 'admin', 'moderator', 'web_developer'].includes(req.user.role)) {
+      return res.status(403).json({
+        error: 'Only Owners, Admins, and Moderators can post in Dev Announcements.'
+      });
+    }
+    const { message, tag = 'Update' } = req.body || {};
+    if (!message || String(message).trim().length < 2) {
+      return res.status(400).json({ error: 'Please write a message.' });
+    }
+    const cleanTag = ['Update', 'Patch', 'Notice', 'Chat'].includes(tag) ? tag : 'Update';
+    const now = new Date().toISOString();
+    await execute(
+      'INSERT INTO dev_announcements (user_id, tag, message, created_at) VALUES (?, ?, ?, ?)',
+      [req.user.id, cleanTag, String(message).trim().slice(0, 2000), now]
+    );
+    res.status(201).json({ ok: true });
+  });
+
+  app.delete('/api/dev-announcements/:id', requireAuth, async (req, res) => {
+    const row = await queryOne('SELECT * FROM dev_announcements WHERE id = ?', [req.params.id]);
+    if (!row) {
+      return res.status(404).json({ error: 'Message not found.' });
+    }
+    if (row.user_id !== req.user.id && req.user.role !== 'owner') {
+      return res.status(403).json({ error: 'Not authorized to delete this message.' });
+    }
+    await execute('DELETE FROM dev_announcements WHERE id = ?', [row.id]);
+    res.json({ ok: true });
   });
 
   app.use('/api/auth', authRoutes);

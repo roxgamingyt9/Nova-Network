@@ -20,6 +20,7 @@ import AdminPage from './pages/AdminPage';
 import LegalPage from './pages/LegalPage';
 import UserProfilePage from './pages/UserProfilePage';
 import ReportBugsPage from './pages/ReportBugsPage';
+import DevAnnouncementsPage from './pages/DevAnnouncementsPage';
 
 export default function App() {
   const [humanGatePassed, setHumanGatePassed] = useState(
@@ -63,6 +64,7 @@ export default function App() {
                 <Route path="/legal" element={<LegalPage />} />
                 <Route path="/user/:username" element={<UserProfilePage />} />
                 <Route path="/report-bugs" element={<ReportBugsPage />} />
+                <Route path="/dev-announcements" element={<DevAnnouncementsPage />} />
               </Routes>
             </main>
             <Footer />

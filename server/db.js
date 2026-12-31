@@ -153,6 +153,23 @@ async function initDb() {
         created_at TEXT NOT NULL
       );
 
+      CREATE TABLE IF NOT EXISTS dev_announcements (
+        id SERIAL PRIMARY KEY,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        tag TEXT NOT NULL DEFAULT 'Update',
+        message TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS dev_announcement_reactions (
+        id SERIAL PRIMARY KEY,
+        announcement_id INTEGER NOT NULL REFERENCES dev_announcements(id) ON DELETE CASCADE,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        emoji TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        UNIQUE(announcement_id, user_id, emoji)
+      );
+
       ALTER TABLE users ADD COLUMN IF NOT EXISTS verified INTEGER NOT NULL DEFAULT 0;
       ALTER TABLE users ADD COLUMN IF NOT EXISTS ban_type TEXT DEFAULT NULL;
       ALTER TABLE users ADD COLUMN IF NOT EXISTS ban_reason TEXT DEFAULT NULL;
@@ -313,6 +330,26 @@ async function initDb() {
       status TEXT NOT NULL DEFAULT 'open',
       created_at TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS dev_announcements (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id TEXT NOT NULL,
+      tag TEXT NOT NULL DEFAULT 'Update',
+      message TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS dev_announcement_reactions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      announcement_id INTEGER NOT NULL,
+      user_id TEXT NOT NULL,
+      emoji TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      UNIQUE(announcement_id, user_id, emoji),
+      FOREIGN KEY (announcement_id) REFERENCES dev_announcements(id) ON DELETE CASCADE,
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    );
   `);
 
   const ensureColumn = (table, column, definition) => {
@@ -373,7 +410,7 @@ async function queryOne(sql, params = []) {
 async function execute(sql, params = []) {
   if (USE_POSTGRES) {
     let pgSql = toPgSql(sql).trim();
-    const isSerialInsert = /^INSERT\s+INTO\s+(listings|votes|favorites|reviews|notifications|reports|audit_logs|bug_reports)\b/i.test(
+    const isSerialInsert = /^INSERT\s+INTO\s+(listings|votes|favorites|reviews|notifications|reports|audit_logs|bug_reports|dev_announcements|dev_announcement_reactions)\b/i.test(
       pgSql
     );
     if (isSerialInsert && !/\bRETURNING\b/i.test(pgSql)) {

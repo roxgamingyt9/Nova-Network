@@ -60,6 +60,9 @@ export default function Footer() {
               <Link to="/report-bugs" className="hover:text-white transition-colors">
                 Report Bugs
               </Link>
+              <Link to="/dev-announcements" className="hover:text-white transition-colors">
+                Dev Announcements
+              </Link>
               <Link to="/legal" className="hover:text-white transition-colors">
                 Privacy Policy &amp; Terms
               </Link>
