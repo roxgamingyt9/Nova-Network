@@ -12,11 +12,14 @@ import {
   Compass,
   CheckCheck,
   Bug,
-  Megaphone
+  Megaphone,
+  Volume2,
+  VolumeX
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { api } from '../lib/api';
+import { isSfxEnabled, setSfxEnabled, playChimeSfx } from '../lib/sfx';
 import VerifiedBadge from './VerifiedBadge';
 
 function NovaLogo() {
@@ -50,6 +53,7 @@ export default function Navbar() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [notifications, setNotifications] = useState([]);
+  const [sfxOn, setSfxOn] = useState(() => isSfxEnabled());
   const notifRef = useRef(null);
   const searchInputRef = useRef(null);
 
@@ -123,6 +127,14 @@ export default function Navbar() {
     e.preventDefault();
     navigate(`/explore${searchQuery.trim() ? `?q=${encodeURIComponent(searchQuery.trim())}` : ''}`);
     setMobileOpen(false);
+  };
+
+  const toggleSfx = () => {
+    const next = !sfxOn;
+    setSfxOn(next);
+    setSfxEnabled(next);
+    if (next) playChimeSfx();
+    addToast(next ? 'Sci-Fi UI sounds enabled' : 'Sci-Fi UI sounds muted', 'info');
   };
 
   const handleLogout = async () => {
@@ -206,6 +218,20 @@ export default function Navbar() {
         </form>
 
         <div className="flex items-center gap-2">
+          <button
+            id="nova-sfx-toggle"
+            onClick={toggleSfx}
+            title={sfxOn ? 'Sci-Fi Sounds: On (click to mute)' : 'Sci-Fi Sounds: Muted (click to unmute)'}
+            aria-label={sfxOn ? 'Mute sci-fi UI sounds' : 'Enable sci-fi UI sounds'}
+            className={`p-2 rounded-xl border transition-all ${
+              sfxOn
+                ? 'bg-purple-500/15 border-purple-400/35 text-fuchsia-300 hover:border-fuchsia-400/60 shadow-[0_0_12px_-4px_rgba(217,70,239,0.5)]'
+                : 'bg-white/[0.04] border-purple-400/20 text-purple-300/50 hover:text-purple-200'
+            }`}
+          >
+            {sfxOn ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+          </button>
+
           {user ? (
             <>
               <div className="relative" ref={notifRef}>

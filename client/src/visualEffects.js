@@ -1,3 +1,5 @@
+import { playClickSfx, playWarpSfx } from './lib/sfx';
+
 // Visual-only scroll reveal & futuristic card spotlight effects.
 // Keeps all business logic untouched and respects prefers-reduced-motion.
 
@@ -173,7 +175,16 @@ export function initSpaceCanvas() {
       'click',
       (e) => {
         const target = e.target instanceof Element ? e.target.closest('a, button, [role="button"]') : null;
-        if (target) warpSpeed = 14;
+        if (target) {
+          warpSpeed = 14;
+          if (!target.closest('#nova-sfx-toggle')) {
+            if (target.matches('a, .nova-gradient-btn')) {
+              playWarpSfx();
+            } else {
+              playClickSfx();
+            }
+          }
+        }
       },
       { passive: true }
     );
