@@ -273,6 +273,70 @@
   }
 }
 
+/* Click-triggered futuristic meteor shower */
+#nova-meteor-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 25;
+  mix-blend-mode: screen;
+}
+
+.nova-meteor {
+  position: absolute;
+  height: 2px;
+  border-radius: 9999px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(165, 243, 252, 0.22) 35%,
+    rgba(224, 242, 254, 0.78) 82%,
+    #ffffff 100%
+  );
+  opacity: 0;
+  transform: rotate(38deg) translate3d(0, 0, 0);
+  transform-origin: right center;
+  will-change: transform, opacity;
+  animation-name: novaMeteorFall;
+  animation-timing-function: cubic-bezier(0.22, 0.61, 0.36, 1);
+  animation-fill-mode: forwards;
+}
+
+.nova-meteor::after {
+  content: "";
+  position: absolute;
+  right: -1px;
+  top: 50%;
+  width: 5px;
+  height: 5px;
+  border-radius: 9999px;
+  transform: translateY(-50%);
+  background: #ffffff;
+  box-shadow:
+    0 0 8px 2px rgba(255, 255, 255, 0.95),
+    0 0 18px 4px rgba(186, 230, 253, 0.8),
+    0 0 28px 6px rgba(168, 85, 247, 0.45);
+}
+
+@keyframes novaMeteorFall {
+  0% {
+    opacity: 0;
+    transform: rotate(38deg) translate3d(0, 0, 0) scaleX(0.45);
+  }
+  15% {
+    opacity: 1;
+    transform: rotate(38deg) translate3d(calc(var(--meteor-travel, 720px) * 0.15), 0, 0) scaleX(1);
+  }
+  85% {
+    opacity: 0.92;
+  }
+  100% {
+    opacity: 0;
+    transform: rotate(38deg) translate3d(var(--meteor-travel, 720px), 0, 0) scaleX(0.75);
+  }
+}
+
 @keyframes driftGlowA {
   0% {
     transform: translate3d(0, 0, 0) scale(1);
@@ -351,7 +415,8 @@
     animation: none !important;
   }
 
-  .glass-card::after {
+  .glass-card::after,
+  #nova-meteor-layer {
     display: none !important;
   }
 
