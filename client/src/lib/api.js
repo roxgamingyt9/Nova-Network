@@ -19,7 +19,8 @@ async function request(url, options = {}) {
 
 export const api = {
   getSiteStatus: () => request('/api/site/status'),
-  getDevAnnouncements: () => request('/api/dev-announcements'),
+  getDevAnnouncements: (channel = 'dev') =>
+    request(`/api/dev-announcements?channel=${encodeURIComponent(channel)}`),
   postDevAnnouncement: (payload) =>
     request('/api/dev-announcements', { method: 'POST', body: JSON.stringify(payload) }),
   deleteDevAnnouncement: (id) =>
@@ -28,6 +29,13 @@ export const api = {
     request(`/api/dev-announcements/${id}/react`, {
       method: 'POST',
       body: JSON.stringify({ emoji })
+    }),
+  pinDevAnnouncement: (id) =>
+    request(`/api/dev-announcements/${id}/pin`, { method: 'POST' }),
+  voteDevPoll: (id, optionIndex) =>
+    request(`/api/dev-announcements/${id}/vote`, {
+      method: 'POST',
+      body: JSON.stringify({ optionIndex })
     }),
   submitBugReport: (payload) =>
     request('/api/bug-reports', { method: 'POST', body: JSON.stringify(payload) }),

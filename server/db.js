@@ -156,9 +156,21 @@ async function initDb() {
       CREATE TABLE IF NOT EXISTS dev_announcements (
         id SERIAL PRIMARY KEY,
         user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        channel TEXT NOT NULL DEFAULT 'dev',
         tag TEXT NOT NULL DEFAULT 'Update',
         message TEXT NOT NULL,
+        pinned INTEGER NOT NULL DEFAULT 0,
+        poll_json TEXT DEFAULT NULL,
         created_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS dev_announcement_poll_votes (
+        id SERIAL PRIMARY KEY,
+        announcement_id INTEGER NOT NULL REFERENCES dev_announcements(id) ON DELETE CASCADE,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        option_index INTEGER NOT NULL,
+        created_at TEXT NOT NULL,
+        UNIQUE(announcement_id, user_id)
       );
 
       CREATE TABLE IF NOT EXISTS dev_announcement_reactions (
@@ -182,6 +194,9 @@ async function initDb() {
       ALTER TABLE listings ADD COLUMN IF NOT EXISTS bumped_at TEXT DEFAULT NULL;
       ALTER TABLE listings ADD COLUMN IF NOT EXISTS verified INTEGER NOT NULL DEFAULT 0;
       ALTER TABLE listings ADD COLUMN IF NOT EXISTS screenshots_json TEXT NOT NULL DEFAULT '[]';
+      ALTER TABLE dev_announcements ADD COLUMN IF NOT EXISTS channel TEXT NOT NULL DEFAULT 'dev';
+      ALTER TABLE dev_announcements ADD COLUMN IF NOT EXISTS pinned INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE dev_announcements ADD COLUMN IF NOT EXISTS poll_json TEXT DEFAULT NULL;
     `);
 
     console.log('Connected to PostgreSQL cloud database');
@@ -334,9 +349,23 @@ async function initDb() {
     CREATE TABLE IF NOT EXISTS dev_announcements (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       user_id TEXT NOT NULL,
+      channel TEXT NOT NULL DEFAULT 'dev',
       tag TEXT NOT NULL DEFAULT 'Update',
       message TEXT NOT NULL,
+      pinned INTEGER NOT NULL DEFAULT 0,
+      poll_json TEXT DEFAULT NULL,
       created_at TEXT NOT NULL,
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS dev_announcement_poll_votes (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      announcement_id INTEGER NOT NULL,
+      user_id TEXT NOT NULL,
+      option_index INTEGER NOT NULL,
+      created_at TEXT NOT NULL,
+      UNIQUE(announcement_id, user_id),
+      FOREIGN KEY (announcement_id) REFERENCES dev_announcements(id) ON DELETE CASCADE,
       FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
     );
 
@@ -374,6 +403,9 @@ async function initDb() {
   ensureColumn('listings', 'bumped_at', 'TEXT DEFAULT NULL');
   ensureColumn('listings', 'verified', 'INTEGER NOT NULL DEFAULT 0');
   ensureColumn('listings', 'screenshots_json', "TEXT NOT NULL DEFAULT '[]'");
+  ensureColumn('dev_announcements', 'channel', "TEXT NOT NULL DEFAULT 'dev'");
+  ensureColumn('dev_announcements', 'pinned', 'INTEGER NOT NULL DEFAULT 0');
+  ensureColumn('dev_announcements', 'poll_json', 'TEXT DEFAULT NULL');
 
   saveDb();
   console.log('Connected to local SQLite database');
@@ -410,7 +442,7 @@ async function queryOne(sql, params = []) {
 async function execute(sql, params = []) {
   if (USE_POSTGRES) {
     let pgSql = toPgSql(sql).trim();
-    const isSerialInsert = /^INSERT\s+INTO\s+(listings|votes|favorites|reviews|notifications|reports|audit_logs|bug_reports|dev_announcements|dev_announcement_reactions)\b/i.test(
+    const isSerialInsert = /^INSERT\s+INTO\s+(listings|votes|favorites|reviews|notifications|reports|audit_logs|bug_reports|dev_announcements|dev_announcement_reactions|dev_announcement_poll_votes)\b/i.test(
       pgSql
     );
     if (isSerialInsert && !/\bRETURNING\b/i.test(pgSql)) {

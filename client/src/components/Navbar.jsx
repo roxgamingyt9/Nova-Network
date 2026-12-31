@@ -169,6 +169,12 @@ export default function Navbar() {
               <Megaphone className="w-3.5 h-3.5 text-purple-400" />
               Dev Chat
             </Link>
+            <Link to="/bug-fixes" className={navLinkClass('/bug-fixes')}>
+              Bug Fixes
+            </Link>
+            <Link to="/updates" className={navLinkClass('/updates')}>
+              Updates
+            </Link>
             {user && (
               <Link to="/dashboard" className={navLinkClass('/dashboard')}>
                 <LayoutDashboard className="w-3.5 h-3.5 text-zinc-400" />
@@ -328,6 +334,12 @@ export default function Navbar() {
             </Link>
             <Link to="/dev-announcements" onClick={() => setMobileOpen(false)} className={navLinkClass('/dev-announcements')}>
               Dev Announcements
+            </Link>
+            <Link to="/bug-fixes" onClick={() => setMobileOpen(false)} className={navLinkClass('/bug-fixes')}>
+              Bug Fixes
+            </Link>
+            <Link to="/updates" onClick={() => setMobileOpen(false)} className={navLinkClass('/updates')}>
+              Updates
             </Link>
             {user && (
               <Link to="/dashboard" onClick={() => setMobileOpen(false)} className={navLinkClass('/dashboard')}>

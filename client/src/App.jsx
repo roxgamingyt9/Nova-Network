@@ -64,7 +64,9 @@ export default function App() {
                 <Route path="/legal" element={<LegalPage />} />
                 <Route path="/user/:username" element={<UserProfilePage />} />
                 <Route path="/report-bugs" element={<ReportBugsPage />} />
-                <Route path="/dev-announcements" element={<DevAnnouncementsPage />} />
+                <Route path="/dev-announcements" element={<DevAnnouncementsPage channel="dev" />} />
+                <Route path="/bug-fixes" element={<DevAnnouncementsPage channel="bug_fixes" />} />
+                <Route path="/updates" element={<DevAnnouncementsPage channel="updates" />} />
               </Routes>
             </main>
             <Footer />

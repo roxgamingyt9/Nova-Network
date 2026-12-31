@@ -149,16 +149,22 @@ async function startServer() {
 
   app.get('/api/dev-announcements', optionalAuth, async (req, res) => {
     try {
+      const channel = ['dev', 'bug_fixes', 'updates'].includes(req.query.channel)
+        ? req.query.channel
+        : 'dev';
       const rows = await queryAll(
         `SELECT d.*, u.username, u.global_name, u.avatar, u.role, u.verified
          FROM dev_announcements d
          JOIN users u ON d.user_id = u.id
-         ORDER BY d.created_at DESC
-         LIMIT 100`
+         WHERE COALESCE(d.channel, 'dev') = ?
+         ORDER BY COALESCE(d.pinned, 0) DESC, d.created_at DESC
+         LIMIT 100`,
+        [channel]
       );
-      const allReactions = await queryAll(
-        'SELECT announcement_id, user_id, emoji FROM dev_announcement_reactions'
-      );
+      const [allReactions, allPollVotes] = await Promise.all([
+        queryAll('SELECT announcement_id, user_id, emoji FROM dev_announcement_reactions'),
+        queryAll('SELECT announcement_id, user_id, option_index FROM dev_announcement_poll_votes')
+      ]);
       const messages = rows.map((r) => {
         const counts = {};
         const userReactions = [];
@@ -170,11 +176,47 @@ async function startServer() {
             }
           }
         }
+
+        let poll = null;
+        if (r.poll_json) {
+          try {
+            const parsed = JSON.parse(r.poll_json);
+            if (parsed && Array.isArray(parsed.options) && parsed.options.length >= 2) {
+              const optionCounts = parsed.options.map(() => 0);
+              let totalVotes = 0;
+              let userVoteIndex = null;
+              for (const pv of allPollVotes) {
+                if (Number(pv.announcement_id) === Number(r.id)) {
+                  const idx = Number(pv.option_index);
+                  if (idx >= 0 && idx < optionCounts.length) {
+                    optionCounts[idx] += 1;
+                    totalVotes += 1;
+                    if (req.user && pv.user_id === req.user.id) {
+                      userVoteIndex = idx;
+                    }
+                  }
+                }
+              }
+              poll = {
+                question: parsed.question,
+                options: parsed.options,
+                counts: optionCounts,
+                totalVotes,
+                userVoteIndex
+              };
+            }
+          } catch {
+            poll = null;
+          }
+        }
+
         return {
           ...r,
+          pinned: Boolean(r.pinned),
           verified: r.role === 'owner' || Boolean(r.verified),
           reactions: counts,
-          userReactions
+          userReactions,
+          poll
         };
       });
       res.json({ messages });
@@ -208,22 +250,88 @@ async function startServer() {
   });
 
   app.post('/api/dev-announcements', requireAuth, async (req, res) => {
-    if (!['owner', 'admin', 'moderator', 'web_developer'].includes(req.user.role)) {
+    const { message, tag = 'Update', channel = 'dev', poll = null } = req.body || {};
+    const cleanChannel = ['dev', 'bug_fixes', 'updates'].includes(channel) ? channel : 'dev';
+    const allowedRoles =
+      cleanChannel === 'dev'
+        ? ['owner', 'admin', 'moderator', 'web_developer']
+        : ['owner', 'admin'];
+
+    if (!allowedRoles.includes(req.user.role)) {
       return res.status(403).json({
-        error: 'Only Owners, Admins, and Moderators can post in Dev Announcements.'
+        error:
+          cleanChannel === 'dev'
+            ? 'Only Owners, Admins, and Moderators can post in Dev Announcements.'
+            : 'Only Owners and Admins can post here.'
       });
     }
-    const { message, tag = 'Update' } = req.body || {};
     if (!message || String(message).trim().length < 2) {
       return res.status(400).json({ error: 'Please write a message.' });
     }
-    const cleanTag = ['Update', 'Patch', 'Notice', 'Chat'].includes(tag) ? tag : 'Update';
+
+    let pollJson = null;
+    if (poll && poll.question && Array.isArray(poll.options)) {
+      const cleanQuestion = String(poll.question).trim().slice(0, 200);
+      const cleanOptions = poll.options
+        .map((o) => String(o || '').trim().slice(0, 80))
+        .filter(Boolean)
+        .slice(0, 5);
+      if (cleanQuestion && cleanOptions.length >= 2) {
+        pollJson = JSON.stringify({ question: cleanQuestion, options: cleanOptions });
+      }
+    }
+
+    const cleanTag = ['Update', 'Patch', 'Notice', 'Chat', 'Bug Fix', 'Release', 'Poll'].includes(tag)
+      ? tag
+      : 'Update';
     const now = new Date().toISOString();
     await execute(
-      'INSERT INTO dev_announcements (user_id, tag, message, created_at) VALUES (?, ?, ?, ?)',
-      [req.user.id, cleanTag, String(message).trim().slice(0, 2000), now]
+      'INSERT INTO dev_announcements (user_id, channel, tag, message, pinned, poll_json, created_at) VALUES (?, ?, ?, ?, 0, ?, ?)',
+      [req.user.id, cleanChannel, cleanTag, String(message).trim().slice(0, 2000), pollJson, now]
     );
     res.status(201).json({ ok: true });
+  });
+
+  app.post('/api/dev-announcements/:id/pin', requireAuth, async (req, res) => {
+    if (!['owner', 'admin'].includes(req.user.role)) {
+      return res.status(403).json({ error: 'Only Owners and Admins can pin messages.' });
+    }
+    const row = await queryOne('SELECT * FROM dev_announcements WHERE id = ?', [req.params.id]);
+    if (!row) {
+      return res.status(404).json({ error: 'Message not found.' });
+    }
+    const nextPinned = row.pinned ? 0 : 1;
+    await execute('UPDATE dev_announcements SET pinned = ? WHERE id = ?', [nextPinned, row.id]);
+    res.json({ ok: true, pinned: Boolean(nextPinned) });
+  });
+
+  app.post('/api/dev-announcements/:id/vote', requireAuth, async (req, res) => {
+    const optionIndex = Number(req.body?.optionIndex);
+    const row = await queryOne('SELECT * FROM dev_announcements WHERE id = ?', [req.params.id]);
+    if (!row || !row.poll_json) {
+      return res.status(404).json({ error: 'Poll not found.' });
+    }
+    const parsed = JSON.parse(row.poll_json);
+    if (!Number.isInteger(optionIndex) || optionIndex < 0 || optionIndex >= parsed.options.length) {
+      return res.status(400).json({ error: 'Invalid poll option.' });
+    }
+    const existing = await queryOne(
+      'SELECT id FROM dev_announcement_poll_votes WHERE announcement_id = ? AND user_id = ?',
+      [row.id, req.user.id]
+    );
+    const now = new Date().toISOString();
+    if (existing) {
+      await execute(
+        'UPDATE dev_announcement_poll_votes SET option_index = ?, created_at = ? WHERE id = ?',
+        [optionIndex, now, existing.id]
+      );
+    } else {
+      await execute(
+        'INSERT INTO dev_announcement_poll_votes (announcement_id, user_id, option_index, created_at) VALUES (?, ?, ?, ?)',
+        [row.id, req.user.id, optionIndex, now]
+      );
+    }
+    res.json({ ok: true });
   });
 
   app.delete('/api/dev-announcements/:id', requireAuth, async (req, res) => {
