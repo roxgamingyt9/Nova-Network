@@ -21,8 +21,8 @@ import VerifiedBadge from './VerifiedBadge';
 
 function NovaLogo() {
   return (
-    <div className="w-8 h-8 rounded-lg bg-[#10131c] border border-white/10 flex items-center justify-center relative overflow-hidden group-hover:border-violet-500/40 transition-colors">
-      <div className="absolute inset-0 bg-gradient-to-br from-violet-500/15 via-transparent to-blue-500/15" />
+    <div className="w-8 h-8 rounded-xl bg-purple-950/50 border border-purple-400/35 flex items-center justify-center relative overflow-hidden shadow-[0_0_16px_-4px_rgba(168,85,247,0.65)] group-hover:border-fuchsia-400/60 transition-colors">
+      <div className="absolute inset-0 bg-gradient-to-br from-violet-500/25 via-transparent to-fuchsia-500/25" />
       <svg className="w-4 h-4 relative z-10" viewBox="0 0 24 24" fill="none">
         <path
           d="M12 2.5L14.6 9.4L21.5 12L14.6 14.6L12 21.5L9.4 14.6L2.5 12L9.4 9.4L12 2.5Z"
@@ -30,9 +30,9 @@ function NovaLogo() {
         />
         <defs>
           <linearGradient id="nova-mark" x1="2.5" y1="2.5" x2="21.5" y2="21.5" gradientUnits="userSpaceOnUse">
-            <stop stopColor="#ddd6fe" />
-            <stop offset="0.55" stopColor="#8b5cf6" />
-            <stop offset="1" stopColor="#3b82f6" />
+            <stop stopColor="#f5d0fe" />
+            <stop offset="0.55" stopColor="#a855f7" />
+            <stop offset="1" stopColor="#ec4899" />
           </linearGradient>
         </defs>
       </svg>
@@ -132,20 +132,20 @@ export default function Navbar() {
   };
 
   const navLinkClass = (path) =>
-    `text-[13px] font-medium transition-colors px-3 py-1.5 rounded-lg flex items-center gap-1.5 ${
+    `text-[13px] font-medium transition-all px-3 py-1.5 rounded-xl flex items-center gap-1.5 border ${
       location.pathname === path
-        ? 'text-white bg-white/[0.08]'
-        : 'text-zinc-400 hover:text-white hover:bg-white/[0.04]'
+        ? 'text-white bg-gradient-to-r from-violet-600/35 to-fuchsia-600/30 border-purple-400/45 shadow-[0_0_16px_-4px_rgba(217,70,239,0.55)]'
+        : 'text-purple-200/75 border-transparent hover:text-white hover:bg-purple-500/15 hover:border-purple-400/25'
     }`;
 
   return (
-    <header className="sticky top-0 z-40 glass border-b border-white/[0.06]">
+    <header className="sticky top-0 z-40 glass border-b border-purple-400/20">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
         <div className="flex items-center gap-6">
           <Link to="/" className="flex items-center gap-2.5 group shrink-0">
             <NovaLogo />
             <span className="font-display text-sm sm:text-base font-bold tracking-tight text-white">
-              NOVA <span className="text-zinc-400 font-medium">NETWORK</span>
+              NOVA <span className="nova-gradient-text font-semibold">NETWORK</span>
             </span>
           </Link>
 
@@ -191,16 +191,16 @@ export default function Navbar() {
         </div>
 
         <form onSubmit={handleSearch} className="hidden lg:flex flex-1 max-w-xs relative group">
-          <Search className="w-3.5 h-3.5 text-zinc-500 group-focus-within:text-violet-400 absolute left-3 top-1/2 -translate-y-1/2 transition-colors" />
+          <Search className="w-3.5 h-3.5 text-purple-300/70 group-focus-within:text-fuchsia-300 absolute left-3 top-1/2 -translate-y-1/2 transition-colors" />
           <input
             ref={searchInputRef}
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search directory..."
-            className="w-full pl-9 pr-12 py-1.5 rounded-lg bg-[#0b0d13] border border-white/[0.08] text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-violet-500/50 transition-colors"
+            className="w-full pl-9 pr-12 py-1.5 rounded-xl bg-white/[0.04] backdrop-blur-md border border-purple-400/25 text-xs text-white placeholder-purple-300/50 focus:outline-none focus:border-fuchsia-400/60 transition-colors"
           />
-          <kbd className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 px-1.5 py-0.5 rounded bg-white/[0.05] border border-white/[0.08] text-[10px] font-mono text-zinc-500">
+          <kbd className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 px-1.5 py-0.5 rounded bg-purple-500/20 border border-purple-400/25 text-[10px] font-mono text-purple-200/80">
             /
           </kbd>
         </form>
@@ -211,19 +211,19 @@ export default function Navbar() {
               <div className="relative" ref={notifRef}>
                 <button
                   onClick={toggleNotifs}
-                  className="relative p-2 rounded-lg bg-[#0b0d13] hover:bg-white/[0.06] border border-white/[0.08] text-zinc-400 hover:text-white transition-colors"
+                  className="relative p-2 rounded-xl bg-white/[0.04] hover:bg-purple-500/15 border border-purple-400/25 hover:border-fuchsia-400/45 text-purple-200/80 hover:text-white transition-all"
                   aria-label="Notifications"
                 >
                   <Bell className="w-4 h-4" />
                   {unreadNotifications > 0 && (
-                    <span className="absolute -top-1 -right-1 min-w-[15px] h-[15px] px-1 rounded-full bg-violet-500 text-[9px] font-bold text-white flex items-center justify-center tabular-nums">
+                    <span className="absolute -top-1 -right-1 min-w-[15px] h-[15px] px-1 rounded-full bg-gradient-to-r from-violet-500 to-fuchsia-500 text-[9px] font-bold text-white flex items-center justify-center tabular-nums shadow-[0_0_8px_rgba(217,70,239,0.75)]">
                       {unreadNotifications > 9 ? '9+' : unreadNotifications}
                     </span>
                   )}
                 </button>
 
                 {notifOpen && (
-                  <div className="absolute right-0 mt-2 w-80 sm:w-96 rounded-xl p-3 bg-[#0e1118] border border-white/10 shadow-2xl z-50">
+                  <div className="absolute right-0 mt-2 w-80 sm:w-96 rounded-2xl p-3 bg-[#0b051b]/95 backdrop-blur-xl border border-purple-400/30 shadow-[0_18px_40px_-8px_rgba(139,92,246,0.45)] z-50">
                     <div className="flex items-center justify-between px-2 pb-2 border-b border-white/[0.06]">
                       <span className="text-xs font-semibold text-white">Notifications</span>
                       {unreadNotifications > 0 && (
@@ -267,14 +267,14 @@ export default function Navbar() {
 
               <Link
                 to="/dashboard"
-                className="hidden sm:flex items-center gap-2 pl-1.5 pr-2.5 py-1 rounded-lg bg-[#0b0d13] hover:bg-white/[0.06] border border-white/[0.08] transition-colors"
+                className="hidden sm:flex items-center gap-2 pl-1.5 pr-2.5 py-1 rounded-xl bg-white/[0.04] hover:bg-purple-500/15 border border-purple-400/25 hover:border-fuchsia-400/45 transition-all"
               >
                 <img
                   src={user.avatar}
                   alt={user.username}
-                  className="w-6 h-6 rounded-md object-cover bg-zinc-800"
+                  className="w-6 h-6 rounded-lg object-cover bg-purple-950"
                 />
-                <span className="text-xs font-medium text-zinc-200 truncate max-w-[110px]">
+                <span className="text-xs font-medium text-purple-100 truncate max-w-[110px]">
                   {user.global_name || user.username}
                 </span>
                 {user.verified && <VerifiedBadge size="sm" />}
@@ -283,7 +283,7 @@ export default function Navbar() {
               <button
                 onClick={handleLogout}
                 title="Log out"
-                className="hidden sm:flex p-2 rounded-lg bg-[#0b0d13] hover:bg-rose-500/10 border border-white/[0.08] hover:border-rose-500/25 text-zinc-400 hover:text-rose-300 transition-colors"
+                className="hidden sm:flex p-2 rounded-xl bg-white/[0.04] hover:bg-rose-500/15 border border-purple-400/25 hover:border-rose-400/40 text-purple-200/80 hover:text-rose-300 transition-all"
               >
                 <LogOut className="w-3.5 h-3.5" />
               </button>
@@ -291,7 +291,7 @@ export default function Navbar() {
           ) : (
             <button
               onClick={() => setLoginModalOpen(true)}
-              className="nova-gradient-btn text-white text-xs font-semibold px-3.5 py-2 rounded-lg flex items-center gap-1.5"
+              className="nova-gradient-btn text-white text-xs font-semibold px-3.5 py-2 rounded-xl flex items-center gap-1.5"
             >
               Sign in with Discord
             </button>
@@ -299,7 +299,7 @@ export default function Navbar() {
 
           <button
             onClick={() => setMobileOpen(!mobileOpen)}
-            className="md:hidden p-2 rounded-lg bg-[#0b0d13] border border-white/[0.08] text-zinc-300"
+            className="md:hidden p-2 rounded-xl bg-gradient-to-r from-violet-600/25 to-fuchsia-600/25 border border-purple-400/40 text-purple-100 shadow-[0_0_14px_-4px_rgba(168,85,247,0.5)] hover:border-fuchsia-400/70 transition-all"
             aria-label="Toggle menu"
           >
             {mobileOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
@@ -308,18 +308,18 @@ export default function Navbar() {
       </div>
 
       {mobileOpen && (
-        <div className="md:hidden border-t border-white/[0.06] px-4 py-3 space-y-2.5 bg-[#08090e]">
+        <div className="md:hidden border-t border-purple-400/25 px-4 py-3.5 space-y-3 bg-[#090416]/95 backdrop-blur-xl shadow-[0_20px_40px_rgba(0,0,0,0.85)]">
           <form onSubmit={handleSearch} className="relative">
-            <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search className="w-3.5 h-3.5 text-purple-300/70 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search bots, servers, apps..."
-              className="w-full pl-9 pr-4 py-2 rounded-lg bg-[#0b0d13] border border-white/[0.08] text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-violet-500/50"
+              className="w-full pl-9 pr-4 py-2 rounded-xl bg-white/[0.05] border border-purple-400/25 text-xs text-white placeholder-purple-300/50 focus:outline-none focus:border-fuchsia-400/60"
             />
           </form>
-          <div className="flex flex-col gap-0.5">
+          <div className="grid grid-cols-2 gap-1.5">
             <Link to="/" onClick={() => setMobileOpen(false)} className={navLinkClass('/')}>
               Home
             </Link>
