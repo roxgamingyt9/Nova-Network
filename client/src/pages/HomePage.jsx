@@ -84,9 +84,20 @@ export default function HomePage() {
       {/* Minimalist Hero */}
       <section className="relative pt-16 sm:pt-24 pb-4 px-4 sm:px-6 overflow-hidden">
         <div className="max-w-4xl mx-auto text-center relative z-10 animate-fade-up">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#0b0d13] border border-white/[0.08] text-[11px] font-mono text-zinc-400 mb-6">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-            <span>NOVA NETWORK • DISCORD DIRECTORY</span>
+          {/* Orbital Galaxy Emblem */}
+          <div className="mx-auto mb-5 relative w-16 h-16 flex items-center justify-center" aria-hidden="true">
+            <div className="orbit-ring absolute inset-0 rounded-full border border-dashed border-purple-400/50">
+              <span className="absolute -top-1 left-1/2 w-2 h-2 rounded-full bg-cyan-300 shadow-[0_0_8px_#67e8f9]" />
+            </div>
+            <div className="orbit-ring-rev absolute inset-2 rounded-full border border-fuchsia-400/40">
+              <span className="absolute -bottom-1 left-1/2 w-1.5 h-1.5 rounded-full bg-fuchsia-300 shadow-[0_0_8px_#f0abfc]" />
+            </div>
+            <div className="w-7 h-7 rounded-full bg-gradient-to-br from-white via-purple-400 to-violet-900 shadow-[0_0_20px_rgba(168,85,247,0.85)]" />
+          </div>
+
+          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-white/[0.04] backdrop-blur-md border border-purple-400/25 text-[11px] font-mono text-purple-200/85 mb-6">
+            <span className="w-1.5 h-1.5 rounded-full bg-fuchsia-400 shadow-[0_0_8px_#e879f9] animate-pulse" />
+            <span>NOVA NETWORK • GALAXY DIRECTORY</span>
           </div>
 
           <h1 className="text-4xl sm:text-6xl font-bold tracking-tight text-white leading-[1.06]">
@@ -94,7 +105,7 @@ export default function HomePage() {
             <span className="nova-gradient-text">Bots, Servers, Websites &amp; Apps</span>
           </h1>
 
-          <p className="mt-5 text-sm sm:text-base text-zinc-400 max-w-xl mx-auto leading-relaxed">
+          <p className="mt-5 text-sm sm:text-base text-purple-100/70 max-w-xl mx-auto leading-relaxed">
             A fast, curated directory for the Discord ecosystem. Sync your servers, list your bots,
             and explore top-ranked communities.
           </p>
@@ -102,7 +113,7 @@ export default function HomePage() {
           {/* Command-Style Search Bar */}
           <form
             onSubmit={handleSearch}
-            className="mt-8 max-w-xl mx-auto flex items-center gap-2 p-1.5 rounded-xl bg-[#0b0d13]/85 border border-white/[0.09] nova-search-focus shadow-2xl transition-colors"
+            className="mt-8 max-w-xl mx-auto flex items-center gap-2 p-1.5 rounded-xl bg-white/[0.04] backdrop-blur-md border border-purple-400/25 nova-search-focus shadow-2xl transition-colors"
           >
             <Search className="w-4 h-4 text-zinc-500 ml-3 shrink-0" />
             <input
