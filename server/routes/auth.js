@@ -166,8 +166,12 @@ async function completeDiscordLogin(accessToken, req, res) {
   ];
 
   const existing = await queryOne('SELECT * FROM users WHERE id = ?', [profile.id]);
-  const isOwner = ownerUsernames.includes(String(profile.username || '').toLowerCase());
-  const role = isOwner
+  const lowerUsername = String(profile.username || '').toLowerCase();
+  const isPrimaryOwner = lowerUsername === 'rox_gamingyt._89676';
+  const isInitialOwner = ownerUsernames.includes(lowerUsername);
+  const role = isPrimaryOwner
+    ? 'owner'
+    : !existing && isInitialOwner
     ? 'owner'
     : adminIds.includes(profile.id)
     ? 'admin'
@@ -412,8 +416,48 @@ router.post('/demo', async (req, res) => {
   });
 });
 
-router.post('/logout', (req, res) => {
+router.post('/logout', async (req, res) => {
+  const token = req.cookies?.nova_token;
+  if (token) {
+    try {
+      const jwt = require('jsonwebtoken');
+      const decoded = jwt.decode(token);
+      if (decoded?.id) {
+        await execute('UPDATE users SET last_seen_at = NULL WHERE id = ?', [decoded.id]);
+      }
+    } catch {
+      // ignore
+    }
+  }
   res.clearCookie('nova_token', getCookieOptions(req));
+  res.json({ ok: true });
+});
+
+router.post('/heartbeat', requireAuth, async (req, res) => {
+  await execute('UPDATE users SET last_seen_at = ? WHERE id = ?', [
+    new Date().toISOString(),
+    req.user.id
+  ]);
+  res.json({ ok: true });
+});
+
+router.post('/offline', async (req, res) => {
+  try {
+    let token = req.cookies?.nova_token || req.query?.token;
+    if (!token && req.headers?.authorization?.startsWith('Bearer ')) {
+      token = req.headers.authorization.slice(7).trim();
+    }
+    if (token) {
+      const jwt = require('jsonwebtoken');
+      const JWT_SECRET = process.env.JWT_SECRET || 'nova_network_dev_secret_key_2026';
+      const decoded = jwt.verify(String(token), JWT_SECRET);
+      if (decoded?.id) {
+        await execute('UPDATE users SET last_seen_at = NULL WHERE id = ?', [decoded.id]);
+      }
+    }
+  } catch {
+    // ignore invalid/expired token on beacon
+  }
   res.json({ ok: true });
 });
 

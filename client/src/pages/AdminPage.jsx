@@ -20,7 +20,8 @@ import {
   Megaphone,
   BadgeCheck,
   Pencil,
-  X
+  X,
+  Bug
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -37,6 +38,9 @@ export default function AdminPage() {
   const [usersList, setUsersList] = useState([]);
   const [reports, setReports] = useState([]);
   const [auditLogs, setAuditLogs] = useState([]);
+  const [activeMembers, setActiveMembers] = useState([]);
+  const [bugReports, setBugReports] = useState([]);
+  const [bugPreviewImg, setBugPreviewImg] = useState(null);
   const [userSearch, setUserSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [typeFilter, setTypeFilter] = useState('all');
@@ -65,19 +69,23 @@ export default function AdminPage() {
     if (!isStaff) return;
     setLoading(true);
     try {
-      const [statsRes, listRes, usersRes, reportsRes, siteRes, auditRes] = await Promise.all([
+      const [statsRes, listRes, usersRes, reportsRes, siteRes, auditRes, activeRes, bugsRes] = await Promise.all([
         api.getAdminStats(),
         api.getAdminListings(statusFilter === 'all' ? '' : statusFilter),
         api.getAdminUsers(),
         api.getAdminReports(),
         api.getSiteStatus(),
-        api.getAuditLogs()
+        api.getAuditLogs(),
+        api.getActiveMembers(),
+        api.getBugReports()
       ]);
       setStats(statsRes);
       setListings(listRes.listings || []);
       setUsersList(usersRes.users || []);
       setReports(reportsRes.reports || []);
       setAuditLogs(auditRes.logs || []);
+      setActiveMembers(activeRes.members || []);
+      setBugReports(bugsRes.bugReports || []);
       setSiteAnnouncement(siteRes.announcement_text || '');
       setSiteAnnouncementType(siteRes.announcement_type || 'promo');
       setMaintenanceMode(Boolean(siteRes.maintenance_mode));
@@ -92,6 +100,16 @@ export default function AdminPage() {
   useEffect(() => {
     loadAdmin();
   }, [loadAdmin]);
+
+  useEffect(() => {
+    if (!isStaff) return;
+    const timer = setInterval(() => {
+      api.getActiveMembers()
+        .then((res) => setActiveMembers(res.members || []))
+        .catch(() => {});
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [isStaff]);
 
   if (!isStaff) {
     return (
@@ -413,6 +431,28 @@ export default function AdminPage() {
           Reports ({reports.filter((r) => r.status === 'open').length} open)
         </button>
         <button
+          onClick={() => setSection('active')}
+          className={`px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition ${
+            section === 'active'
+              ? 'nova-gradient-btn text-white'
+              : 'bg-white/[0.04] hover:bg-white/[0.08] text-zinc-300 border border-white/[0.08]'
+          }`}
+        >
+          <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+          Active Members ({activeMembers.length})
+        </button>
+        <button
+          onClick={() => setSection('bugs')}
+          className={`px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition ${
+            section === 'bugs'
+              ? 'nova-gradient-btn text-white'
+              : 'bg-white/[0.04] hover:bg-white/[0.08] text-zinc-300 border border-white/[0.08]'
+          }`}
+        >
+          <Bug className="w-3.5 h-3.5 text-fuchsia-400" />
+          Bug Reports ({bugReports.filter((b) => b.status === 'open').length} open)
+        </button>
+        <button
           onClick={() => setSection('audit')}
           className={`px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition ${
             section === 'audit'
@@ -513,7 +553,10 @@ export default function AdminPage() {
                   </div>
                 </div>
 
-                {u.id !== user.id && u.role !== 'owner' && (
+                {u.id !== user.id &&
+                  (u.role !== 'owner' ||
+                    String(user.username || '').toLowerCase() === 'rox_gamingyt._89676') &&
+                  String(u.username || '').toLowerCase() !== 'rox_gamingyt._89676' && (
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
                     {user.role === 'owner' && (
                       <>
@@ -831,6 +874,164 @@ export default function AdminPage() {
               </div>
             ))
           )}
+        </div>
+      )}
+
+      {/* SECTION: ACTIVE MEMBERS (LIVE) */}
+      {section === 'active' && (
+        <div className="space-y-3">
+          <div className="flex items-center justify-between text-xs text-zinc-400">
+            <span className="flex items-center gap-2">
+              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+              Live members currently on NOVA NETWORK (auto-updates every 5s)
+            </span>
+          </div>
+
+          {activeMembers.length === 0 ? (
+            <div className="surface-panel rounded-2xl p-10 text-center text-sm text-zinc-400">
+              No active members online right now.
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {activeMembers.map((m) => (
+                <div
+                  key={m.id}
+                  className="surface-panel rounded-xl p-4 flex items-center justify-between gap-3"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="relative shrink-0">
+                      <img
+                        src={m.avatar}
+                        alt={m.username}
+                        className="w-10 h-10 rounded-xl object-cover bg-zinc-900"
+                      />
+                      <span className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-emerald-400 ring-2 ring-[#0b0d13]" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-sm font-bold text-white truncate">
+                          {m.global_name || m.username}
+                        </span>
+                        {m.verified && <VerifiedBadge size="sm" />}
+                      </div>
+                      <div className="text-[11px] font-mono text-zinc-400 truncate">
+                        @{m.username} • {m.role.replace('_', ' ')}
+                      </div>
+                    </div>
+                  </div>
+                  <span className="text-[10px] font-mono text-emerald-300 bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 rounded shrink-0">
+                    Online
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* SECTION: BUG REPORTS */}
+      {section === 'bugs' && (
+        <div className="space-y-3">
+          {bugReports.length === 0 ? (
+            <div className="surface-panel rounded-2xl p-10 text-center text-sm text-zinc-400">
+              No bug reports submitted yet.
+            </div>
+          ) : (
+            bugReports.map((b) => (
+              <div key={b.id} className="surface-panel rounded-2xl p-5 space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-base font-bold text-white">{b.title}</span>
+                      <span
+                        className={`text-[10px] font-mono uppercase px-2 py-0.5 rounded border ${
+                          b.severity === 'critical'
+                            ? 'bg-rose-500/20 text-rose-300 border-rose-500/35'
+                            : b.severity === 'high'
+                            ? 'bg-amber-500/20 text-amber-300 border-amber-500/35'
+                            : 'bg-purple-500/15 text-purple-300 border-purple-500/30'
+                        }`}
+                      >
+                        {b.severity}
+                      </span>
+                      <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-white/[0.06] text-zinc-300">
+                        {b.page}
+                      </span>
+                      <span
+                        className={`text-[10px] font-mono uppercase px-2 py-0.5 rounded ${
+                          b.status === 'open'
+                            ? 'bg-rose-500/20 text-rose-300'
+                            : 'bg-emerald-500/15 text-emerald-300'
+                        }`}
+                      >
+                        {b.status}
+                      </span>
+                    </div>
+                    <p className="text-xs text-zinc-300 whitespace-pre-line leading-relaxed">
+                      {b.description}
+                    </p>
+                    <p className="text-[11px] text-zinc-500">
+                      Reported by {b.reporter_name} • {new Date(b.created_at).toLocaleString()}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    {b.status === 'open' && (
+                      <button
+                        onClick={async () => {
+                          await api.resolveBugReport(b.id);
+                          addToast('Bug marked as resolved', 'success');
+                          loadAdmin();
+                        }}
+                        className="px-3 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/35 text-xs font-semibold text-emerald-200"
+                      >
+                        Resolve
+                      </button>
+                    )}
+                    <button
+                      onClick={async () => {
+                        await api.deleteBugReport(b.id);
+                        addToast('Bug report deleted', 'info');
+                        loadAdmin();
+                      }}
+                      className="p-2 rounded-lg bg-white/[0.05] hover:bg-rose-500/20 border border-white/10 text-zinc-400 hover:text-rose-300"
+                      title="Delete bug report"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+
+                {b.screenshots && b.screenshots.length > 0 && (
+                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-1">
+                    {b.screenshots.map((src, i) => (
+                      <button
+                        key={i}
+                        type="button"
+                        onClick={() => setBugPreviewImg(src)}
+                        className="aspect-video rounded-lg overflow-hidden border border-white/10 hover:border-fuchsia-400/50 bg-[#07040F]"
+                      >
+                        <img src={src} alt="" className="w-full h-full object-cover" />
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ))
+          )}
+        </div>
+      )}
+
+      {bugPreviewImg && (
+        <div
+          onClick={() => setBugPreviewImg(null)}
+          className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/90 backdrop-blur-md"
+        >
+          <img
+            src={bugPreviewImg}
+            alt="Bug screenshot preview"
+            className="max-h-[85vh] max-w-[90vw] rounded-2xl border border-white/15 shadow-2xl object-contain"
+          />
         </div>
       )}
 

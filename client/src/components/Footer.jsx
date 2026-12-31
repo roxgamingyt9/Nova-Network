@@ -57,6 +57,9 @@ export default function Footer() {
               <Link to="/explore?sort=votes" className="hover:text-white transition-colors">
                 Top Leaderboard
               </Link>
+              <Link to="/report-bugs" className="hover:text-white transition-colors">
+                Report Bugs
+              </Link>
               <Link to="/legal" className="hover:text-white transition-colors">
                 Privacy Policy &amp; Terms
               </Link>

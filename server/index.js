@@ -4,8 +4,9 @@ const cookieParser = require('cookie-parser');
 const path = require('path');
 const fs = require('fs');
 
-const { initDb, queryAll, queryOne, USE_POSTGRES } = require('./db');
+const { initDb, queryAll, queryOne, execute, USE_POSTGRES } = require('./db');
 const { seedDatabase } = require('./seed');
+const { optionalAuth } = require('./middleware/auth');
 const authRoutes = require('./routes/auth');
 const listingsRoutes = require('./routes/listings');
 const notificationsRoutes = require('./routes/notifications');
@@ -19,7 +20,7 @@ async function startServer() {
 
   const app = express();
   app.set('trust proxy', 1);
-  app.use(express.json({ limit: '2mb' }));
+  app.use(express.json({ limit: '10mb' }));
   app.use(cookieParser());
 
   app.get('/api/health', (req, res) => {
@@ -89,6 +90,60 @@ async function startServer() {
       });
     } catch (err) {
       res.status(500).json({ error: 'Failed to load creator profile.' });
+    }
+  });
+
+  app.post('/api/bug-reports', optionalAuth, async (req, res) => {
+    try {
+      const {
+        title,
+        page = 'General',
+        severity = 'medium',
+        description,
+        screenshots = [],
+        contact
+      } = req.body || {};
+
+      if (!title || String(title).trim().length < 3) {
+        return res.status(400).json({ error: 'Please enter a short bug title.' });
+      }
+      if (!description || String(description).trim().length < 5) {
+        return res.status(400).json({ error: 'Please describe the bug.' });
+      }
+
+      const cleanShots = (Array.isArray(screenshots) ? screenshots : [])
+        .map((s) => String(s || '').trim())
+        .filter((s) => /^https?:\/\/.+/i.test(s) || /^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.test(s))
+        .slice(0, 5);
+
+      const reporterName = req.user
+        ? req.user.global_name || req.user.username
+        : String(contact || 'Guest Visitor').trim() || 'Guest Visitor';
+
+      const cleanSeverity = ['low', 'medium', 'high', 'critical'].includes(severity)
+        ? severity
+        : 'medium';
+      const now = new Date().toISOString();
+
+      await execute(
+        `INSERT INTO bug_reports (user_id, reporter_name, title, page, severity, description, screenshots_json, status, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?)`,
+        [
+          req.user ? req.user.id : null,
+          reporterName,
+          String(title).trim().slice(0, 140),
+          String(page).trim().slice(0, 60),
+          cleanSeverity,
+          String(description).trim().slice(0, 3000),
+          JSON.stringify(cleanShots),
+          now
+        ]
+      );
+
+      res.status(201).json({ ok: true });
+    } catch (err) {
+      console.error('Bug report error:', err);
+      res.status(500).json({ error: 'Failed to submit bug report.' });
     }
   });
 

@@ -10,7 +10,8 @@ import {
   Menu,
   X,
   Compass,
-  CheckCheck
+  CheckCheck,
+  Bug
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -158,6 +159,10 @@ export default function Navbar() {
             <Link to="/submit" className={navLinkClass('/submit')}>
               <Plus className="w-3.5 h-3.5 text-violet-400" />
               Submit
+            </Link>
+            <Link to="/report-bugs" className={navLinkClass('/report-bugs')}>
+              <Bug className="w-3.5 h-3.5 text-fuchsia-400" />
+              Report Bugs
             </Link>
             {user && (
               <Link to="/dashboard" className={navLinkClass('/dashboard')}>
@@ -312,6 +317,9 @@ export default function Navbar() {
             </Link>
             <Link to="/submit" onClick={() => setMobileOpen(false)} className={navLinkClass('/submit')}>
               Submit Listing
+            </Link>
+            <Link to="/report-bugs" onClick={() => setMobileOpen(false)} className={navLinkClass('/report-bugs')}>
+              Report Bugs
             </Link>
             {user && (
               <Link to="/dashboard" onClick={() => setMobileOpen(false)} className={navLinkClass('/dashboard')}>

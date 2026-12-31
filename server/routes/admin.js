@@ -31,6 +31,54 @@ router.get('/audit-logs', async (req, res) => {
   res.json({ logs });
 });
 
+router.get('/active-members', async (req, res) => {
+  const activeCutoff = new Date(Date.now() - 45 * 1000).toISOString();
+  const rows = await queryAll(
+    `SELECT id, username, global_name, avatar, role, verified, last_seen_at
+     FROM users
+     WHERE last_seen_at IS NOT NULL AND last_seen_at > ?
+     ORDER BY last_seen_at DESC`,
+    [activeCutoff]
+  );
+  const members = rows.map((u) => ({
+    ...u,
+    verified: u.role === 'owner' || Boolean(u.verified)
+  }));
+  res.json({ members });
+});
+
+router.get('/bug-reports', async (req, res) => {
+  const rows = await queryAll(
+    `SELECT * FROM bug_reports
+     ORDER BY CASE status WHEN 'open' THEN 0 ELSE 1 END, created_at DESC`
+  );
+  const bugReports = rows.map((r) => ({
+    ...r,
+    screenshots: JSON.parse(r.screenshots_json || '[]')
+  }));
+  res.json({ bugReports });
+});
+
+router.post('/bug-reports/:id/resolve', async (req, res) => {
+  const row = await queryOne('SELECT * FROM bug_reports WHERE id = ?', [req.params.id]);
+  if (!row) {
+    return res.status(404).json({ error: 'Bug report not found.' });
+  }
+  await execute("UPDATE bug_reports SET status = 'resolved' WHERE id = ?", [row.id]);
+  await recordAudit(req.user, 'RESOLVE_BUG', row.title);
+  res.json({ ok: true });
+});
+
+router.delete('/bug-reports/:id', async (req, res) => {
+  const row = await queryOne('SELECT * FROM bug_reports WHERE id = ?', [req.params.id]);
+  if (!row) {
+    return res.status(404).json({ error: 'Bug report not found.' });
+  }
+  await execute('DELETE FROM bug_reports WHERE id = ?', [row.id]);
+  await recordAudit(req.user, 'DELETE_BUG', row.title);
+  res.json({ ok: true });
+});
+
 router.put('/site-settings', async (req, res) => {
   if (req.user.role !== 'owner') {
     return res.status(403).json({ error: 'Only Owners can update site announcement and maintenance settings.' });
@@ -83,9 +131,9 @@ router.get('/stats', async (req, res) => {
   const reviews = Number((await queryOne('SELECT COUNT(*) AS count FROM reviews'))?.count || 0);
   const openReports = Number((await queryOne("SELECT COUNT(*) AS count FROM reports WHERE status = 'open'"))?.count || 0);
 
-  const fiveMinsAgo = new Date(Date.now() - 5 * 60 * 1000).toISOString();
+  const activeCutoff = new Date(Date.now() - 45 * 1000).toISOString();
   const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-  const activeNow = Number((await queryOne('SELECT COUNT(*) AS count FROM users WHERE last_seen_at > ?', [fiveMinsAgo]))?.count || 0);
+  const activeNow = Number((await queryOne('SELECT COUNT(*) AS count FROM users WHERE last_seen_at > ?', [activeCutoff]))?.count || 0);
   const activeToday = Number((await queryOne('SELECT COUNT(*) AS count FROM users WHERE last_seen_at > ?', [oneDayAgo]))?.count || 0);
   const bannedCount = Number((await queryOne("SELECT COUNT(*) AS count FROM users WHERE ban_type IN ('ban', 'timeout')"))?.count || 0);
   const botsCount = Number((await queryOne("SELECT COUNT(*) AS count FROM listings WHERE type = 'bot'"))?.count || 0);
@@ -216,8 +264,14 @@ router.post('/users/:id/role', async (req, res) => {
   if (!target) {
     return res.status(404).json({ error: 'User not found.' });
   }
-  if (target.role === 'owner') {
-    return res.status(400).json({ error: 'Cannot demote an Owner account.' });
+  if (String(target.username || '').toLowerCase() === 'rox_gamingyt._89676') {
+    return res.status(403).json({ error: 'The primary Owner (rox_gamingyt._89676) cannot be demoted.' });
+  }
+  if (
+    target.role === 'owner' &&
+    String(req.user.username || '').toLowerCase() !== 'rox_gamingyt._89676'
+  ) {
+    return res.status(403).json({ error: 'Only rox_gamingyt._89676 can remove an Owner role.' });
   }
   const { role } = req.body || {};
   const allowedRoles = ['user', 'web_developer', 'moderator', 'admin', 'owner'];

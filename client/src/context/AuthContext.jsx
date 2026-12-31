@@ -63,6 +63,44 @@ export function AuthProvider({ children }) {
     refreshAuth();
   }, [refreshAuth, addToast]);
 
+  useEffect(() => {
+    if (!user) return;
+    api.heartbeat().catch(() => {});
+
+    const interval = setInterval(() => {
+      if (!document.hidden) {
+        api.heartbeat().catch(() => {});
+      }
+    }, 20000);
+
+    const handleVisibility = () => {
+      if (!document.hidden) {
+        api.heartbeat().catch(() => {});
+      }
+    };
+
+    const handleLeave = () => {
+      const token = localStorage.getItem('nova_auth_token') || '';
+      const url = token
+        ? `/api/auth/offline?token=${encodeURIComponent(token)}`
+        : '/api/auth/offline';
+      if (navigator.sendBeacon) {
+        navigator.sendBeacon(url);
+      } else {
+        fetch(url, { method: 'POST', keepalive: true, credentials: 'include' }).catch(() => {});
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('pagehide', handleLeave);
+
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('pagehide', handleLeave);
+    };
+  }, [user?.id]);
+
   const demoLogin = async (role = 'user', accessKey = '') => {
     const data = await api.demoLogin(role, accessKey);
     if (data.token) {

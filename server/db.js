@@ -140,6 +140,19 @@ async function initDb() {
         created_at TEXT NOT NULL
       );
 
+      CREATE TABLE IF NOT EXISTS bug_reports (
+        id SERIAL PRIMARY KEY,
+        user_id TEXT DEFAULT NULL,
+        reporter_name TEXT NOT NULL,
+        title TEXT NOT NULL,
+        page TEXT NOT NULL,
+        severity TEXT NOT NULL DEFAULT 'medium',
+        description TEXT NOT NULL,
+        screenshots_json TEXT NOT NULL DEFAULT '[]',
+        status TEXT NOT NULL DEFAULT 'open',
+        created_at TEXT NOT NULL
+      );
+
       ALTER TABLE users ADD COLUMN IF NOT EXISTS verified INTEGER NOT NULL DEFAULT 0;
       ALTER TABLE users ADD COLUMN IF NOT EXISTS ban_type TEXT DEFAULT NULL;
       ALTER TABLE users ADD COLUMN IF NOT EXISTS ban_reason TEXT DEFAULT NULL;
@@ -287,6 +300,19 @@ async function initDb() {
       details TEXT DEFAULT '',
       created_at TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS bug_reports (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id TEXT DEFAULT NULL,
+      reporter_name TEXT NOT NULL,
+      title TEXT NOT NULL,
+      page TEXT NOT NULL,
+      severity TEXT NOT NULL DEFAULT 'medium',
+      description TEXT NOT NULL,
+      screenshots_json TEXT NOT NULL DEFAULT '[]',
+      status TEXT NOT NULL DEFAULT 'open',
+      created_at TEXT NOT NULL
+    );
   `);
 
   const ensureColumn = (table, column, definition) => {
@@ -347,7 +373,7 @@ async function queryOne(sql, params = []) {
 async function execute(sql, params = []) {
   if (USE_POSTGRES) {
     let pgSql = toPgSql(sql).trim();
-    const isSerialInsert = /^INSERT\s+INTO\s+(listings|votes|favorites|reviews|notifications|reports|audit_logs)\b/i.test(
+    const isSerialInsert = /^INSERT\s+INTO\s+(listings|votes|favorites|reviews|notifications|reports|audit_logs|bug_reports)\b/i.test(
       pgSql
     );
     if (isSerialInsert && !/\bRETURNING\b/i.test(pgSql)) {

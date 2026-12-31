@@ -19,12 +19,15 @@ async function request(url, options = {}) {
 
 export const api = {
   getSiteStatus: () => request('/api/site/status'),
+  submitBugReport: (payload) =>
+    request('/api/bug-reports', { method: 'POST', body: JSON.stringify(payload) }),
   getUserProfile: (username) => request(`/api/users/${encodeURIComponent(username)}`),
   getAuthConfig: () => request('/api/auth/config'),
   getMe: () => request('/api/auth/me'),
   demoLogin: (role = 'user', accessKey = '') =>
     request('/api/auth/demo', { method: 'POST', body: JSON.stringify({ role, accessKey }) }),
   logout: () => request('/api/auth/logout', { method: 'POST' }),
+  heartbeat: () => request('/api/auth/heartbeat', { method: 'POST' }),
 
   getCategories: () => request('/api/listings/categories'),
   getListings: (params = {}) => {
@@ -84,5 +87,9 @@ export const api = {
     request(`/api/admin/reports/${id}/resolve`, { method: 'POST', body: JSON.stringify({ action }) }),
   updateSiteSettings: (payload) =>
     request('/api/admin/site-settings', { method: 'PUT', body: JSON.stringify(payload) }),
-  getAuditLogs: () => request('/api/admin/audit-logs')
+  getAuditLogs: () => request('/api/admin/audit-logs'),
+  getActiveMembers: () => request('/api/admin/active-members'),
+  getBugReports: () => request('/api/admin/bug-reports'),
+  resolveBugReport: (id) => request(`/api/admin/bug-reports/${id}/resolve`, { method: 'POST' }),
+  deleteBugReport: (id) => request(`/api/admin/bug-reports/${id}`, { method: 'DELETE' })
 };
