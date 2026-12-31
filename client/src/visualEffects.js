@@ -1,4 +1,4 @@
-// Visual-only scroll reveal observer for cards.
+// Visual-only scroll reveal & futuristic card spotlight effects.
 // Keeps all business logic untouched and respects prefers-reduced-motion.
 
 export function initScrollReveal() {
@@ -28,8 +28,23 @@ export function initScrollReveal() {
     { threshold: 0.08, rootMargin: '0px 0px -24px 0px' }
   );
 
+  const bindSpotlight = (el) => {
+    if (el.dataset.spotlightBound) return;
+    el.dataset.spotlightBound = '1';
+    el.addEventListener(
+      'pointermove',
+      (e) => {
+        const rect = el.getBoundingClientRect();
+        el.style.setProperty('--mx', `${e.clientX - rect.left}px`);
+        el.style.setProperty('--my', `${e.clientY - rect.top}px`);
+      },
+      { passive: true }
+    );
+  };
+
   const registerElement = (el) => {
     if (!(el instanceof HTMLElement)) return;
+    bindSpotlight(el);
     if (el.dataset.revealBound) return;
     el.dataset.revealBound = '1';
     el.classList.add('nova-reveal');
